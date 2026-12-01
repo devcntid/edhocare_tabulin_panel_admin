@@ -1,6 +1,6 @@
 /**
  * Standard list page: header + search/filters + one table + pager, driven by a config.
- * Server component; `sel` renderers may return JSX. Money/number columns are rendered with the shared <Uang>/<Angka> cells.
+ * The first column "#" is a running row number (continues across pages); it is not data. Server component; `sel` renderers may return JSX. Money/number columns are rendered with the shared <Uang>/<Angka> cells.
  */
 import type { ReactNode } from "react";
 import { CariInput, FilterBar, Halaman, PageHeader, Pilih } from "@/components/page";
@@ -10,7 +10,7 @@ import { btnSecondary } from "@/components/ui";
 export type Kolom<T> =
   | { judul: string; tipe?: "teks"; sel: (r: T) => ReactNode }
   | { judul: string; tipe: "uang" | "angka"; sel: (r: T) => number | null | undefined }
-  /** Row buttons (Detail, shortcuts): right-aligned in a fixed-width cell that wraps onto a second line, so the table never grows wider than the screen. */
+  /** Row buttons (Detail, shortcuts): left-aligned (under the "Aksi" header) in a single row; the column is as wide as its widest row, so keep the shortcuts per row few and short. */
   | { judul: string; tipe: "aksi"; sel: (r: T) => ReactNode };
 
 export type FilterPilih = { name: string; semua: string; opsi: readonly (readonly [string, string])[] };
@@ -43,14 +43,15 @@ export function HalamanDaftar<T>({ judul, desc, aksi, ekspor, cari, filter = [],
         </FilterBar>
       )}
       <div>
-        <Table head={kolom.map((k) => k.judul)} empty={!data.rows.length} filtered={!!query} resetHref={basis}
+        <Table head={["#", ...kolom.map((k) => k.judul)]} empty={!data.rows.length} filtered={!!query} resetHref={basis}
           bawah={<Pager basis={basis} params={params} page={data.page} pages={data.pages} total={data.total} per={data.per} />}>
-          {data.rows.map((r) => (
+          {data.rows.map((r, i) => (
             <tr key={kunci(r)}>
+              <td className="w-px whitespace-nowrap text-right tabular-nums text-[#5b6b78]">{(data.page - 1) * data.per + i + 1}</td>
               {kolom.map((k) =>
                 k.tipe === "uang" ? <Uang key={k.judul} v={k.sel(r)} />
                 : k.tipe === "angka" ? <Angka key={k.judul} v={k.sel(r)} />
-                : k.tipe === "aksi" ? <td key={k.judul} className="w-px"><div className="flex w-56 flex-wrap items-center justify-end gap-2">{k.sel(r)}</div></td>
+                : k.tipe === "aksi" ? <td key={k.judul} className="w-px"><div className="flex items-center gap-2 whitespace-nowrap">{k.sel(r)}</div></td>
                 : <td key={k.judul}>{k.sel(r)}</td>)}
             </tr>
           ))}
