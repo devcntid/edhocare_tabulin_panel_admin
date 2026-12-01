@@ -6,6 +6,7 @@ const TONE: Record<string, string> = {
   ditolak: "bg-red-100 text-red-800",
   kedaluwarsa: "bg-zinc-200 text-zinc-700",
   belum_dibayar: "bg-amber-100 text-amber-800",
+  menunggu_gateway: "bg-sky-100 text-sky-800",
   menunggu_konfirmasi: "bg-sky-100 text-sky-800",
   dikonfirmasi: "bg-emerald-100 text-emerald-800",
   lewat_jatuh_tempo: "bg-red-100 text-red-800",

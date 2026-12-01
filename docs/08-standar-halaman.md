@@ -32,6 +32,7 @@ Contoh nyata: `app/(panel)/setoran/page.tsx` (sederhana), `tagihan/page.tsx` (ko
 ## 2. Aturan tampilan
 
 - Judul kolom **rata kiri**, semua. Angka (`tipe: "angka"`) dan uang (`tipe: "uang"`) rata kanan; "Rp" di kiri sel dengan lebar tetap. Kode (No. RM, No. HP, nomor tagihan) rata kiri.
+- `HalamanDaftar` otomatis menambah kolom pertama "#" (nomor urut, lanjut antar halaman: halaman 2 dengan 15 baris mulai dari 16). Bukan data, jadi tidak perlu kolom di query/`kolom`.
 - Status memakai label teks (`Badge`/`StatusAktif`), bukan warna saja.
 - Tombol tambah ada di header halaman (`aksi`), bukan di bawah tabel.
 - Setiap daftar punya keadaan kosong, kosong-karena-filter (ada "Reset filter"), dan pager standar (bagian 2b).
