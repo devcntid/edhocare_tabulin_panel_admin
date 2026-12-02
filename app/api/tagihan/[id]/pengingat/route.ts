@@ -9,7 +9,7 @@ export const POST = handler<IdCtx>("keuangan", async (_req, user, ctx) => {
     await c.query("BEGIN");
     const { rows } = await c.query(
       `SELECT g.id, g.nomor, g.nominal, g.jatuh_tempo, g.status, r.id AS pid, r.nama, r.status_pendaftaran, (g.jatuh_tempo < today_jkt()) AS lewat
-       FROM tagihan g JOIN pendaftaran r ON r.id = g.pendaftaran_id WHERE g.id = $1 FOR UPDATE OF r`, [id]);
+       FROM tagihan g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id WHERE g.id = $1 FOR UPDATE OF r`, [id]);
     const g = rows[0];
     if (!g) throw new ApiError(404, "TIDAK_DITEMUKAN", "Tagihan tidak ditemukan.");
     if (g.status !== "belum_dibayar" || g.status_pendaftaran !== "aktif") throw new ApiError(409, "STATUS_TIDAK_VALID", "Pengingat hanya untuk tagihan yang belum dibayar pada pendaftaran aktif.");

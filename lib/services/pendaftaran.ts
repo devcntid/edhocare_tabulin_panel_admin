@@ -61,7 +61,7 @@ export type Bill = { pendaftaran_id: number; total: number; terbayar: number; si
 export async function detail(id: number) {
   const { rows } = await pool.query(
     `SELECT v.*, pd.jumlah_cicilan, f.nama AS faskes, k.kelas_kamar, k.cara_persalinan, k.tier
-     FROM v_pendaftaran_ringkas v JOIN pendaftaran pd ON pd.id = v.id
+     FROM v_pendaftaran_ringkas v JOIN pendaftaran_aktif pd ON pd.id = v.id
      JOIN faskes f ON f.id = v.faskes_id JOIN paket k ON k.id = v.paket_id WHERE v.id = $1`, [id]);
   const p = rows[0];
   if (!p) throw new ApiError(404, "TIDAK_DITEMUKAN", "Pendaftaran tidak ditemukan.");
@@ -120,7 +120,7 @@ export async function siapkan(input: z.infer<typeof buatSchema>) {
   const cfg = await konfig();
   const hariIni = await today();
   cekHpht(input.hpht, hariIni, cfg.batasUsia);
-  const pasien = (await pool.query("SELECT nama, no_hp FROM pasien WHERE no_rm = $1", [input.no_rm])).rows[0] as { nama: string; no_hp: string } | undefined;
+  const pasien = (await pool.query("SELECT nama, no_hp FROM pasien_aktif WHERE no_rm = $1", [input.no_rm])).rows[0] as { nama: string; no_hp: string } | undefined;
   if (!pasien) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { no_rm: "Pasien tidak ditemukan di data pasien." });
   const [cara, kelas] = await Promise.all([
     pool.query("SELECT 1 FROM opsi_cara_persalinan WHERE nama = $1 AND aktif", [input.cara_persalinan]),
@@ -191,8 +191,8 @@ export async function opsiForm() {
   const [m, pasien] = await Promise.all([
     daftarMaster(),
     pool.query(`SELECT p.no_rm, p.nama, p.no_hp,
-                       EXISTS (SELECT 1 FROM pendaftaran d WHERE d.no_rm = p.no_rm AND d.status_pendaftaran NOT IN ('ditolak','kedaluwarsa')) AS berjalan
-                FROM pasien p ORDER BY p.nama`),
+                       EXISTS (SELECT 1 FROM pendaftaran_aktif d WHERE d.no_rm = p.no_rm AND d.status_pendaftaran NOT IN ('ditolak','kedaluwarsa')) AS berjalan
+                FROM pasien_aktif p ORDER BY p.nama`),
   ]);
   return {
     faskes: m.faskes.map((f) => ({ id: f.id, nama: f.nama })),

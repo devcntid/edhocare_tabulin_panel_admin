@@ -127,7 +127,7 @@ export async function simulasiApp(raw: unknown) {
 // ---------- registration rows ----------
 const SELECT_PENDAFTARAN = `
   SELECT p.*, f.kode AS kode_faskes, f.nama AS nama_faskes, k.cara_persalinan, k.kelas_kamar, k.tier
-  FROM pendaftaran p JOIN faskes f ON f.id = p.faskes_id JOIN paket k ON k.id = p.paket_id`;
+  FROM pendaftaran_aktif p JOIN faskes f ON f.id = p.faskes_id JOIN paket k ON k.id = p.paket_id`;
 
 type Baris = {
   id: number; nomor: string; status_pendaftaran: string; kode_faskes: string; nama_faskes: string; cara_persalinan: string; kelas_kamar: string; tier: string;
@@ -193,7 +193,7 @@ export async function daftarApp(pasien: PasienApp, raw: unknown, kunci: string |
 const profil = (p: PasienApp) => ({ nama_pasien: p.nama, no_rm: p.no_rm, no_hp: p.no_hp, tanggal_lahir: null });
 
 async function belumDibaca(noRm: string): Promise<number> {
-  return (await pool.query("SELECT count(*)::int AS n FROM notifikasi n JOIN pendaftaran p ON p.id = n.pendaftaran_id WHERE p.no_rm = $1 AND NOT n.dibaca", [noRm])).rows[0].n;
+  return (await pool.query("SELECT count(*)::int AS n FROM notifikasi n JOIN pendaftaran_aktif p ON p.id = n.pendaftaran_id WHERE p.no_rm = $1 AND NOT n.dibaca", [noRm])).rows[0].n;
 }
 
 export type TagihanRow = { nomor: string; jenis: string; periode: string; nominal: number; terbit_pada: string; jatuh_tempo: string; status: string; status_tampil: string; ref_transaksi: string | null };
@@ -236,7 +236,7 @@ const kelompokSchema = z.object({ kelompok: z.enum(["aktif", "riwayat", "semua"]
 export async function tagihanList(pasien: PasienApp, url: URL, h: Halaman) {
   const { kelompok } = kelompokSchema.parse(Object.fromEntries(url.searchParams));
   const { rows } = await pool.query(
-    `SELECT g.* FROM v_tagihan_status g JOIN pendaftaran p ON p.id = g.pendaftaran_id
+    `SELECT g.* FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
      WHERE p.no_rm = $1 AND ($2 = 'semua' OR ($2 = 'aktif' AND g.status = 'belum_dibayar') OR ($2 = 'riwayat' AND g.status = 'lunas'))
      ORDER BY g.jatuh_tempo DESC, g.id DESC LIMIT $3 OFFSET $4`,
     [pasien.no_rm, kelompok, h.limit + 1, h.offset],
@@ -245,7 +245,7 @@ export async function tagihanList(pasien: PasienApp, url: URL, h: Halaman) {
 }
 
 export async function tagihanDetail(pasien: PasienApp, nomor: string) {
-  const g = (await pool.query("SELECT g.* FROM v_tagihan_status g JOIN pendaftaran p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2", [pasien.no_rm, nomor])).rows[0];
+  const g = (await pool.query("SELECT g.* FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2", [pasien.no_rm, nomor])).rows[0];
   if (!g) throw new ApiError(404, "TIDAK_DITEMUKAN", "Data tidak ditemukan.");
   return { ...tagihanDto(g), klaim: await klaimTagihan(pasien.no_rm, nomor) };
 }
@@ -261,7 +261,7 @@ export async function ledger(pasien: PasienApp, url: URL, h: Halaman) {
   const jenis = q.jenis_transaksi?.split(",").map((j) => JENIS_BALIK[j.trim()]);
   if (jenis?.some((j) => !j)) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { jenis_transaksi: "Jenis transaksi tidak dikenal." });
   const { rows } = await pool.query(
-    `SELECT t.*, g.nomor AS nomor_tagihan FROM transaksi t JOIN pendaftaran p ON p.id = t.pendaftaran_id LEFT JOIN tagihan g ON g.id = t.tagihan_id
+    `SELECT t.*, g.nomor AS nomor_tagihan FROM transaksi t JOIN pendaftaran_aktif p ON p.id = t.pendaftaran_id LEFT JOIN tagihan g ON g.id = t.tagihan_id
      WHERE p.no_rm = $1 AND ($2::text[] IS NULL OR t.jenis = ANY($2))
        AND ($3::text IS NULL OR to_char(t.tanggal_konfirmasi AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') = $3)
      ORDER BY t.id DESC LIMIT $4 OFFSET $5`,
@@ -303,7 +303,7 @@ export async function hapusPerangkat(pasien: PasienApp, idPerangkat: string) {
 // ---------- E-11 / E-12 notifications ----------
 export async function notifikasiList(pasien: PasienApp, h: Halaman) {
   const { rows } = await pool.query(
-    `SELECT n.* FROM notifikasi n JOIN pendaftaran p ON p.id = n.pendaftaran_id WHERE p.no_rm = $1 ORDER BY n.id DESC LIMIT $2 OFFSET $3`,
+    `SELECT n.* FROM notifikasi n JOIN pendaftaran_aktif p ON p.id = n.pendaftaran_id WHERE p.no_rm = $1 ORDER BY n.id DESC LIMIT $2 OFFSET $3`,
     [pasien.no_rm, h.limit + 1, h.offset],
   );
   return {
@@ -324,7 +324,7 @@ export async function tandaiDibaca(pasien: PasienApp, raw: unknown) {
   const b = tandaiSchema.parse(raw);
   const ids = "id_notifikasi" in b ? b.id_notifikasi.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0) : null;
   await pool.query(
-    `UPDATE notifikasi n SET dibaca = true FROM pendaftaran p WHERE p.id = n.pendaftaran_id AND p.no_rm = $1 AND ($2::bigint[] IS NULL OR n.id = ANY($2))`,
+    `UPDATE notifikasi n SET dibaca = true FROM pendaftaran_aktif p WHERE p.id = n.pendaftaran_id AND p.no_rm = $1 AND ($2::bigint[] IS NULL OR n.id = ANY($2))`,
     [pasien.no_rm, ids],
   );
   return { jumlah_notifikasi_belum_dibaca: await belumDibaca(pasien.no_rm) };

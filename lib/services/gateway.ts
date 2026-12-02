@@ -45,7 +45,7 @@ export async function checkoutTagihan(pasien: PasienApp, nomor: string, body: un
   const g = (
     await pool.query(
       `SELECT g.id, g.nomor, g.nominal, g.status, p.id AS pendaftaran_id, p.status_pendaftaran, p.no_va
-       FROM tagihan g JOIN pendaftaran p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2`,
+       FROM tagihan g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2`,
       [pasien.no_rm, nomor],
     )
   ).rows[0];
@@ -118,7 +118,7 @@ export async function terimaNotifikasiMidtrans(raw: unknown) {
   const row = (
     await pool.query(
       `SELECT pg.*, g.nomor AS nomor_tagihan, p.no_va FROM pembayaran_gateway pg
-       JOIN tagihan g ON g.id = pg.tagihan_id JOIN pendaftaran p ON p.id = pg.pendaftaran_id WHERE pg.order_id = $1`,
+       JOIN tagihan g ON g.id = pg.tagihan_id JOIN pendaftaran_aktif p ON p.id = pg.pendaftaran_id WHERE pg.order_id = $1`,
       [orderId],
     )
   ).rows[0];
@@ -180,7 +180,7 @@ export async function terimaNotifikasiFaspay(isi: string, timestamp: string | nu
   const row = (
     await pool.query(
       `SELECT pg.*, g.nomor AS nomor_tagihan, p.no_va FROM pembayaran_gateway pg
-       JOIN tagihan g ON g.id = pg.tagihan_id JOIN pendaftaran p ON p.id = pg.pendaftaran_id WHERE pg.order_id = $1 AND pg.penyedia = 'faspay'`,
+       JOIN tagihan g ON g.id = pg.tagihan_id JOIN pendaftaran_aktif p ON p.id = pg.pendaftaran_id WHERE pg.order_id = $1 AND pg.penyedia = 'faspay'`,
       [orderId],
     )
   ).rows[0];
