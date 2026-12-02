@@ -9,7 +9,7 @@ import { tagihanDto, transaksiDto } from "@/lib/services/app";
 
 const SELECT_TRX = `
   SELECT t.*, g.nomor AS nomor_tagihan, g.id AS g_id, p.no_rm
-  FROM transaksi t JOIN pendaftaran p ON p.id = t.pendaftaran_id LEFT JOIN tagihan g ON g.id = t.tagihan_id`;
+  FROM transaksi t JOIN pendaftaran_aktif p ON p.id = t.pendaftaran_id LEFT JOIN tagihan g ON g.id = t.tagihan_id`;
 
 const namaBerkas = (nomor: string) => `Bukti-Tabulin-${nomor}.pdf`;
 

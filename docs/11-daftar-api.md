@@ -18,7 +18,7 @@ Izin admin (`lib/permissions.ts`):
 | `lihat` | super_admin, admin_program, keuangan |
 | `verifikasi` | super_admin, admin_program |
 | `keuangan` | super_admin, keuangan |
-| `kelola_paket`, `kelola_pengguna` | super_admin |
+| `kelola_paket`, `kelola_pengguna`, `hapus_data` | super_admin |
 
 ---
 
@@ -92,6 +92,8 @@ Izin admin (`lib/permissions.ts`):
 | Method | Path | Fungsi | Izin |
 |---|---|---|---|
 | DELETE | `/api/hapus/{entitas}/{id}` | Hapus data yang belum dipakai. `entitas`: `pengguna`, `templat`, `kanal`, `instruksi`, `faskes`, `cara`, `kelas`. Jika sudah dipakai, ditolak dan data cukup dinonaktifkan. Izin dicek per entitas di dalam fungsi. | sesuai entitas |
+| DELETE | `/api/hapus/soft/{entitas}/{id}` | Soft delete `pendaftaran` (id) atau `pasien` (no_rm). Body `{alasan}` wajib. Data disembunyikan dari panel, aplikasi pasien, dan semua tulis (setoran, koreksi, VA); tidak ada baris yang dihapus, ledger tidak berubah. Pasien hanya bisa dihapus jika tidak punya pendaftaran. Satu transaksi tidak dihapus, dibatalkan lewat koreksi. Tercatat di audit log (`hapus_soft`). | hapus_data |
+| POST | `/api/hapus/soft/{entitas}/{id}/pulihkan` | Pulihkan data yang di-soft delete (halaman panel: Data terhapus). Pendaftaran tidak bisa dipulihkan jika pasiennya masih terhapus atau pasien sudah punya pendaftaran berjalan lain. | hapus_data |
 
 ### Ekspor dan impor
 

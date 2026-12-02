@@ -30,7 +30,7 @@ export const HAPUS: Record<string, Def> = {
   faskes: {
     aksi: "kelola_paket", nama: "Faskes", teks: false,
     pakai: "SELECT count(*)::int FROM pendaftaran WHERE faskes_id = $1",
-    sebelum: "WITH a AS (DELETE FROM harga_cara WHERE faskes_id = $1) DELETE FROM harga_kelas WHERE faskes_id = $1",
+    sebelum: "WITH a AS (DELETE FROM harga_cara WHERE faskes_id = $1), b AS (DELETE FROM harga_paket WHERE faskes_id = $1) DELETE FROM harga_kelas WHERE faskes_id = $1",
     ambil: "SELECT to_jsonb(t) FROM faskes t WHERE id = $1", hapus: "DELETE FROM faskes WHERE id = $1",
   },
   cara: {

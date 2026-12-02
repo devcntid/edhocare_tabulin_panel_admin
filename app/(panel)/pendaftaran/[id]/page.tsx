@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { Badge, label } from "@/components/badge";
+import { HapusSoftButton } from "@/components/hapus-soft-button";
 import { Halaman, PageHeader, Section } from "@/components/page";
 import { Info, InfoGrid, Stat, StatGrid } from "@/components/stat";
 import { Pager, Table, Uang, one, pageNum, perNum } from "@/components/table";
@@ -37,6 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         title={p.nama}
         lencana={<><Badge value={p.status_pendaftaran} />{d.status && <Badge value={d.status.badge} />}</>}
         desc={p.nomor}
+        aksi={user && can(user.peran, "hapus_data") ? <HapusSoftButton entitas="pendaftaran" refId={p.id} nama={p.nomor} setelah="/pendaftaran" rincian={`Saldo ${fmtRp(d.bill?.terbayar ?? 0)}. Tagihan, setoran, dan notifikasinya ikut tersembunyi; ledger tidak berubah.`} /> : undefined}
       />
 
       <InfoGrid>

@@ -45,7 +45,7 @@ export async function imporPendaftaran(teks: string, o: { adminId: number; perik
     pool.query("SELECT id, kode FROM faskes WHERE aktif"),
     pool.query("SELECT nama FROM opsi_cara_persalinan WHERE aktif"),
     pool.query("SELECT nama FROM opsi_kelas_kamar WHERE aktif"),
-    pool.query("SELECT no_rm FROM pendaftaran WHERE status_pendaftaran NOT IN ('ditolak','kedaluwarsa')"),
+    pool.query("SELECT no_rm FROM pendaftaran_aktif WHERE status_pendaftaran NOT IN ('ditolak','kedaluwarsa')"),
   ]);
   const idFaskes = new Map<string, number>(faskes.rows.map((r) => [String(r.kode).toLowerCase(), Number(r.id)]));
   const namaCara = new Map<string, string>(cara.rows.map((r) => [String(r.nama).toLowerCase(), r.nama]));

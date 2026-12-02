@@ -54,7 +54,7 @@ export async function ajukanKlaim(pasien: PasienApp, form: FormData, kunci: stri
   const isi = Buffer.from(await f.arrayBuffer());
   if (!cocok(tipe, isi)) throw new ApiError(415, "TIPE_BERKAS_TIDAK_DIDUKUNG", "Isi berkas tidak sesuai tipenya.");
 
-  const p = (await pool.query("SELECT id, status_pendaftaran FROM pendaftaran WHERE no_rm = $1 ORDER BY id DESC LIMIT 1", [pasien.no_rm])).rows[0];
+  const p = (await pool.query("SELECT id, status_pendaftaran FROM pendaftaran_aktif WHERE no_rm = $1 ORDER BY id DESC LIMIT 1", [pasien.no_rm])).rows[0];
   if (!p || p.status_pendaftaran !== "aktif") throw new ApiError(409, "PENDAFTARAN_TIDAK_AKTIF", "Pendaftaran Tabulin belum aktif.");
   const nama = f.name.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "bukti";
   const k = (await pool.query("SELECT id FROM ajukan_klaim($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [p.id, b.id_tagihan, b.nominal_transfer, b.tanggal_transfer, b.bank_asal, b.nama_pengirim, nama, tipe, isi, kunci])).rows[0];
@@ -71,7 +71,7 @@ export async function daftarKlaim(pasien: PasienApp, url: URL, h: Halaman) {
   await wajibFitur();
   const q = daftarSchema.parse(Object.fromEntries(url.searchParams));
   const { rows } = await pool.query(
-    `SELECT ${KOLOM} FROM ${DARI} JOIN pendaftaran p ON p.id = k.pendaftaran_id
+    `SELECT ${KOLOM} FROM ${DARI} JOIN pendaftaran_aktif p ON p.id = k.pendaftaran_id
      WHERE p.no_rm = $1 AND ($2::text IS NULL OR g.nomor = $2) AND (($3::text IS NULL AND k.status <> 'dikonfirmasi') OR k.status = $3)
      ORDER BY k.id DESC LIMIT $4 OFFSET $5`,
     [pasien.no_rm, q.id_tagihan ?? null, q.status_klaim ?? null, h.limit + 1, h.offset],
@@ -83,7 +83,7 @@ export async function daftarKlaim(pasien: PasienApp, url: URL, h: Halaman) {
 export async function klaimTagihan(noRm: string, nomorTagihan: string) {
   if (!(await konfig()).klaimAktif) return [];
   const { rows } = await pool.query(
-    `SELECT ${KOLOM} FROM ${DARI} JOIN pendaftaran p ON p.id = k.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2 ORDER BY k.id DESC`, [noRm, nomorTagihan]);
+    `SELECT ${KOLOM} FROM ${DARI} JOIN pendaftaran_aktif p ON p.id = k.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2 ORDER BY k.id DESC`, [noRm, nomorTagihan]);
   return rows.map(klaimDto);
 }
 

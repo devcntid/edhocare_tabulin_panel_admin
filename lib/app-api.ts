@@ -22,7 +22,7 @@ export function appHandler<C = unknown>(fn: (req: Request, pasien: PasienApp, ct
     try {
       const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
       const noRm = token ? await verifikasiTokenPasien(token) : null;
-      const pasien = noRm ? ((await pool.query("SELECT no_rm, nama, no_hp FROM pasien WHERE no_rm = $1", [noRm])).rows[0] as PasienApp | undefined) : undefined;
+      const pasien = noRm ? ((await pool.query("SELECT no_rm, nama, no_hp FROM pasien_aktif WHERE no_rm = $1", [noRm])).rows[0] as PasienApp | undefined) : undefined;
       if (!pasien) throw new ApiError(401, "BELUM_LOGIN", "Sesi tidak valid. Silakan masuk kembali.");
       const r = await fn(req, pasien, ctx);
       return r.body === undefined ? new NextResponse(null, { status: r.status ?? 204 }) : NextResponse.json(r.body, { status: r.status ?? 200 });

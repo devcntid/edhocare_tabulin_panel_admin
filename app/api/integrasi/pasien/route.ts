@@ -32,7 +32,12 @@ export async function POST(req: Request) {
     const no_rm = b.no_rm ?? `RM-TEST-${kode}`;
     const nama = b.nama ?? `Pasien Uji ${kode}`;
     const no_hp = b.no_hp ?? `0812${String(randomInt(0, 100_000_000)).padStart(8, "0")}`;
-    await pool.query("INSERT INTO pasien (no_rm, nama, no_hp) VALUES ($1,$2,$3)", [no_rm, nama, no_hp]);
+    // A soft-deleted patient with the same No. RM is brought back; a live one is a duplicate (409).
+    const baru = await pool.query(
+      `INSERT INTO pasien (no_rm, nama, no_hp) VALUES ($1,$2,$3)
+       ON CONFLICT (no_rm) DO UPDATE SET nama = EXCLUDED.nama, no_hp = EXCLUDED.no_hp, dihapus_pada = NULL, dihapus_oleh = NULL, alasan_hapus = NULL
+       WHERE pasien.dihapus_pada IS NOT NULL RETURNING no_rm`, [no_rm, nama, no_hp]);
+    if (!baru.rowCount) throw new ApiError(409, "DUPLIKAT", "Data sudah ada.");
     return NextResponse.json(
       { data: { no_rm, nama, no_hp, access_token: await buatTokenPasien(no_rm), token_type: "Bearer", expires_in: TOKEN_PASIEN_DETIK } },
       { status: 201 },
