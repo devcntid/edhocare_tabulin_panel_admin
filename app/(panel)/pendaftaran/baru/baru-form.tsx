@@ -8,10 +8,10 @@ import { btnPrimary, input } from "@/components/ui";
 import { fmtRp } from "@/lib/format";
 import type { OpsiHarga, OpsiPasien } from "@/lib/services/pendaftaran";
 
-type Opsi = { faskes: { id: number; nama: string }[]; cara: OpsiHarga[]; kelas: (OpsiHarga & { tier: string; setoran_min_bulanan: number })[]; pasien: OpsiPasien[] };
+type Opsi = { faskes: { id: number; nama: string }[]; cara: OpsiHarga[]; kelas: (OpsiHarga & { tier: string; setoran_min_bulanan: number })[]; pasien: OpsiPasien[]; tarif: Record<string, Record<number, number | null>> };
 const baca = "bg-[#f4f5f7] text-[#555]";
 
-/** Registration: the patient is picked from patient data (name, No. RM, phone are read-only); faskes, cara persalinan and kelas kamar are chosen separately. Total = harga cara + harga kelas at the chosen faskes. */
+/** Registration: the patient is picked from patient data (name, No. RM, phone are read-only); faskes, cara persalinan and kelas kamar are chosen separately. Total = tarif paket (cara x kelas) at the chosen faskes, the same value that is saved. */
 export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const router = useRouter();
   const [v, setV] = useState({ no_rm: "", faskes_id: "", cara: "", kelas: "", jumlah_cicilan: "6", hpht: "" });
@@ -23,9 +23,7 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const faskesId = Number(v.faskes_id);
   const cara = opsi.cara.find((c) => c.nama === v.cara);
   const kelas = opsi.kelas.find((k) => k.nama === v.kelas);
-  const hCara = cara?.harga[faskesId];
-  const hKelas = kelas?.harga[faskesId];
-  const total = hCara != null && hKelas != null ? hCara + hKelas : null;
+  const total = cara && kelas ? opsi.tarif[`${cara.nama}|${kelas.nama}`]?.[faskesId] ?? null : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,19 +74,17 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Cara persalinan">
             <SelectCari ariaLabel="Cara persalinan" placeholder="Cari dan pilih cara persalinan…" value={v.cara} onChange={(x) => setV({ ...v, cara: x })}
-              opsi={opsi.cara.map((c) => ({ value: c.nama, label: c.nama, sub: faskesId && c.harga[faskesId] ? fmtRp(c.harga[faskesId]) : undefined }))} />
+              opsi={opsi.cara.map((c) => ({ value: c.nama, label: c.nama }))} />
           </Field>
           <Field label="Kelas kamar">
             <SelectCari ariaLabel="Kelas kamar" placeholder="Cari dan pilih kelas kamar…" value={v.kelas} onChange={(x) => setV({ ...v, kelas: x })}
-              opsi={opsi.kelas.map((k) => ({ value: k.nama, label: k.nama, sub: faskesId && k.harga[faskesId] ? fmtRp(k.harga[faskesId]) : undefined }))} />
+              opsi={opsi.kelas.map((k) => ({ value: k.nama, label: k.nama }))} />
             {galat("kelas_kamar")}
           </Field>
         </div>
         {total != null && kelas && (
           <dl className="grid gap-1 rounded-lg bg-[#f4f5f7] px-3 py-2 text-[13px]">
-            <div className="flex justify-between"><dt>Cara persalinan ({v.cara})</dt><dd className="tabular-nums">{fmtRp(hCara!)}</dd></div>
-            <div className="flex justify-between"><dt>Kelas kamar ({v.kelas})</dt><dd className="tabular-nums">{fmtRp(hKelas!)}</dd></div>
-            <div className="flex justify-between border-t border-[#cfdde8] pt-1 font-bold"><dt>Total biaya</dt><dd className="tabular-nums">{fmtRp(total)}</dd></div>
+            <div className="flex justify-between font-bold"><dt>Total biaya ({v.cara} · {v.kelas})</dt><dd className="tabular-nums">{fmtRp(total)}</dd></div>
             <p className="pt-1 text-xs text-[#666]">{kelas.tier} · setoran minimum {fmtRp(kelas.setoran_min_bulanan)}/bulan. Sisa biaya dilunasi di akhir memakai saldo tabungan.</p>
           </dl>
         )}

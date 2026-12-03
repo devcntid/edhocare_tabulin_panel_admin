@@ -5,7 +5,7 @@ import { toast } from "@/components/toast";
 
 export type ApiResult = { ok: boolean; message?: string; fields?: Record<string, string> };
 
-/** POST/PATCH JSON to the admin API, surface the error envelope, refresh server data on success. */
+/** POST/PATCH JSON (or a FormData body, for uploads) to the admin API, surface the error envelope, refresh server data on success. */
 export function useApi() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,9 @@ export function useApi() {
     setError(null);
     setFields({});
     try {
-      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+      const res = body instanceof FormData
+        ? await fetch(url, { method, body })
+        : await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json?.error?.message ?? "Terjadi kesalahan.");
