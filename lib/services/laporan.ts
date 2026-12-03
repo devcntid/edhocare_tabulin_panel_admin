@@ -11,9 +11,9 @@ export type NotifAdmin = { kunci: string; label: string; jumlah: number; href: s
 /** Notifications for the admin (bell and sidebar badge): work waiting for them. Not the messages sent to participants (/notifikasi). */
 export async function notifikasiAdmin(): Promise<NotifAdmin[]> {
   const r = await pool.query(
-    `SELECT (SELECT count(*) FROM pendaftaran WHERE status_pendaftaran = 'menunggu_verifikasi')::int AS verifikasi,
-            (SELECT count(*) FROM pendaftaran WHERE status_pendaftaran = 'va_disiapkan')::int AS va,
-            (SELECT count(*) FROM v_tagihan_status g JOIN pendaftaran p ON p.id = g.pendaftaran_id
+    `SELECT (SELECT count(*) FROM pendaftaran_aktif WHERE status_pendaftaran = 'menunggu_verifikasi')::int AS verifikasi,
+            (SELECT count(*) FROM pendaftaran_aktif WHERE status_pendaftaran = 'va_disiapkan')::int AS va,
+            (SELECT count(*) FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
               WHERE p.status_pendaftaran = 'aktif' AND g.status_tampil = 'lewat_jatuh_tempo')::int AS lewat`);
   const n = r.rows[0];
   return [
@@ -25,49 +25,49 @@ export async function notifikasiAdmin(): Promise<NotifAdmin[]> {
 
 export async function dasbor() {
   const [hitung, menunggu, aktif, tagihan, cfg, hariIni, setoranBulan, serieSetoran, seriePendaftaran, serieTagihan, perKelas, ringkas, terbaru, tempo, aktivitas, pendaftaranBaru] = await Promise.all([
-    pool.query("SELECT status_pendaftaran AS s, count(*)::int AS n FROM pendaftaran GROUP BY 1"),
-    pool.query("SELECT id, nomor, nama, dibuat_pada FROM pendaftaran WHERE status_pendaftaran = 'menunggu_verifikasi' ORDER BY id LIMIT 8"),
+    pool.query("SELECT status_pendaftaran AS s, count(*)::int AS n FROM pendaftaran_aktif GROUP BY 1"),
+    pool.query("SELECT id, nomor, nama, dibuat_pada FROM pendaftaran_aktif WHERE status_pendaftaran = 'menunggu_verifikasi' ORDER BY id LIMIT 8"),
     pool.query("SELECT v.*, f.nama AS faskes FROM v_pendaftaran_ringkas v JOIN faskes f ON f.id = v.faskes_id WHERE v.status_pendaftaran = 'aktif'"),
     pool.query(
-      `SELECT g.*, p.nama, p.nomor AS nomor_pendaftaran FROM v_tagihan_status g JOIN pendaftaran p ON p.id = g.pendaftaran_id
+      `SELECT g.*, p.nama, p.nomor AS nomor_pendaftaran FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
        WHERE p.status_pendaftaran = 'aktif' AND g.status = 'belum_dibayar'`),
     konfig(),
     today(),
-    pool.query("SELECT COALESCE(sum(nominal_transaksi),0)::bigint AS total FROM transaksi WHERE date_trunc('month', tanggal_bayar) = date_trunc('month', today_jkt())"),
+    pool.query("SELECT COALESCE(sum(nominal_transaksi),0)::bigint AS total FROM transaksi WHERE pendaftaran_id IN (SELECT id FROM pendaftaran_aktif) AND date_trunc('month', tanggal_bayar) = date_trunc('month', today_jkt())"),
     pool.query(
       `SELECT to_char(m, 'YYYY-MM') AS periode, COALESCE(sum(t.nominal_transaksi), 0)::bigint AS nilai
        FROM generate_series(date_trunc('month', today_jkt()) - interval '5 months', date_trunc('month', today_jkt()), interval '1 month') m
-       LEFT JOIN transaksi t ON date_trunc('month', t.tanggal_bayar) = m GROUP BY m ORDER BY m`),
+       LEFT JOIN transaksi t ON date_trunc('month', t.tanggal_bayar) = m AND t.pendaftaran_id IN (SELECT id FROM pendaftaran_aktif) GROUP BY m ORDER BY m`),
     pool.query(
       `SELECT to_char(m, 'YYYY-MM') AS periode, count(p.id)::int AS nilai
        FROM generate_series(date_trunc('month', today_jkt()) - interval '5 months', date_trunc('month', today_jkt()), interval '1 month') m
-       LEFT JOIN pendaftaran p ON date_trunc('month', p.dibuat_pada AT TIME ZONE 'Asia/Jakarta') = m GROUP BY m ORDER BY m`),
+       LEFT JOIN pendaftaran_aktif p ON date_trunc('month', p.dibuat_pada AT TIME ZONE 'Asia/Jakarta') = m GROUP BY m ORDER BY m`),
     pool.query(
       `SELECT to_char(m, 'YYYY-MM') AS periode, COALESCE(sum(g.nominal), 0)::bigint AS nilai
        FROM generate_series(date_trunc('month', today_jkt()), date_trunc('month', today_jkt()) + interval '5 months', interval '1 month') m
-       LEFT JOIN (SELECT g.nominal, g.jatuh_tempo FROM tagihan g JOIN pendaftaran r ON r.id = g.pendaftaran_id
+       LEFT JOIN (SELECT g.nominal, g.jatuh_tempo FROM tagihan g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id
                   WHERE g.status = 'belum_dibayar' AND r.status_pendaftaran = 'aktif') g ON date_trunc('month', g.jatuh_tempo) = m
        GROUP BY m ORDER BY m`),
     pool.query(
-      `SELECT k.kelas_kamar AS label, count(*)::int AS nilai FROM pendaftaran p JOIN paket k ON k.id = p.paket_id
+      `SELECT k.kelas_kamar AS label, count(*)::int AS nilai FROM pendaftaran_aktif p JOIN paket k ON k.id = p.paket_id
        WHERE p.status_pendaftaran IN ('aktif','selesai','va_disiapkan','menunggu_verifikasi') GROUP BY k.kelas_kamar ORDER BY nilai DESC, label`),
     pool.query(
-      `SELECT (SELECT count(*) FROM pasien)::int AS pasien,
-              (SELECT count(*) FROM transaksi WHERE nominal_transaksi > 0)::int AS transaksi,
-              (SELECT count(*) FROM tagihan)::int AS tagihan,
-              (SELECT COALESCE(sum(g.nominal),0) FROM tagihan g JOIN pendaftaran r ON r.id = g.pendaftaran_id WHERE g.status = 'belum_dibayar' AND r.status_pendaftaran = 'aktif')::bigint AS piutang,
-              (SELECT COALESCE(sum(nominal_transaksi),0) FROM transaksi)::bigint AS diterima`),
+      `SELECT (SELECT count(*) FROM pasien_aktif)::int AS pasien,
+              (SELECT count(*) FROM transaksi WHERE nominal_transaksi > 0 AND pendaftaran_id IN (SELECT id FROM pendaftaran_aktif))::int AS transaksi,
+              (SELECT count(*) FROM tagihan WHERE pendaftaran_id IN (SELECT id FROM pendaftaran_aktif))::int AS tagihan,
+              (SELECT COALESCE(sum(g.nominal),0) FROM tagihan g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id WHERE g.status = 'belum_dibayar' AND r.status_pendaftaran = 'aktif')::bigint AS piutang,
+              (SELECT COALESCE(sum(nominal_transaksi),0) FROM transaksi WHERE pendaftaran_id IN (SELECT id FROM pendaftaran_aktif))::bigint AS diterima`),
     pool.query(
       `SELECT t.nomor, t.jenis, t.nominal_transaksi, t.tanggal_bayar, t.sumber, r.id AS pid, r.nama
-       FROM transaksi t JOIN pendaftaran r ON r.id = t.pendaftaran_id ORDER BY t.id DESC LIMIT 6`),
+       FROM transaksi t JOIN pendaftaran_aktif r ON r.id = t.pendaftaran_id ORDER BY t.id DESC LIMIT 6`),
     pool.query(
       `SELECT g.id, g.nomor, g.nominal, g.jatuh_tempo, g.status_tampil, r.id AS pid, r.nama
-       FROM v_tagihan_status g JOIN pendaftaran r ON r.id = g.pendaftaran_id
+       FROM v_tagihan_status g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id
        WHERE g.status = 'belum_dibayar' AND r.status_pendaftaran = 'aktif' ORDER BY g.jatuh_tempo, g.id LIMIT 8`),
     pool.query(
       `SELECT l.id, l.aksi, l.entitas, l.entitas_id, l.dibuat_pada, a.nama AS admin_nama
        FROM audit_log l LEFT JOIN pengguna_admin a ON a.id = l.pengguna_id ORDER BY l.id DESC LIMIT 6`),
-    pool.query("SELECT id, nomor, nama, dibuat_pada, status_pendaftaran FROM pendaftaran ORDER BY id DESC LIMIT 5"),
+    pool.query("SELECT id, nomor, nama, dibuat_pada, status_pendaftaran FROM pendaftaran_aktif ORDER BY id DESC LIMIT 5"),
   ]);
   const perStatus = Object.fromEntries(hitung.rows.map((r) => [r.s, r.n])) as Record<string, number>;
   const byPend = new Map<number, TagihanLite[]>();
@@ -103,7 +103,7 @@ export async function daftarTagihan(opts: { q?: string; status?: string; page?: 
   const args: unknown[] = [];
   const w = klausa([cari(args, opts.q, ["g.nomor", "r.nama", "r.nomor"]), pilih(args, opts.status, FILTER.statusTagihan, "g.status_tampil")]);
   return ambilHalaman<{ id: number; nomor: string; jenis: string; periode: string; nominal: number; terbit_pada: string; jatuh_tempo: string; status_tampil: string; pendaftaran_id: number; nama: string; nomor_pendaftaran: string; status_pendaftaran: string; menunggu_gateway: boolean }>({
-    dari: `v_tagihan_status g JOIN pendaftaran r ON r.id = g.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "g.id DESC",
+    dari: `v_tagihan_status g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "g.id DESC",
     pilihan: "g.id, g.nomor, g.jenis, g.periode, g.nominal, g.terbit_pada, g.jatuh_tempo, g.status_tampil, g.pendaftaran_id, r.nama, r.nomor AS nomor_pendaftaran, r.status_pendaftaran, EXISTS (SELECT 1 FROM pembayaran_gateway pg WHERE pg.tagihan_id = g.id AND pg.status = 'menunggu') AS menunggu_gateway",
   });
 }
@@ -112,7 +112,7 @@ export async function daftarTransaksi(opts: { q?: string; jenis?: string; page?:
   const args: unknown[] = [];
   const w = klausa([cari(args, opts.q, ["t.nomor", "r.nama", "r.nomor"]), pilih(args, opts.jenis, FILTER.jenisTransaksi, "t.jenis")]);
   return ambilHalaman<{ id: number; nomor: string; jenis: string; nominal_transaksi: number; tanggal_bayar: string; tanggal_konfirmasi: string; saldo_setelah: number; keterangan: string | null; pendaftaran_id: number; nama: string; nomor_pendaftaran: string; metode: string | null }>({
-    dari: `transaksi t JOIN pendaftaran r ON r.id = t.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "t.id DESC",
+    dari: `transaksi t JOIN pendaftaran_aktif r ON r.id = t.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "t.id DESC",
     pilihan: "t.id, t.nomor, t.jenis, t.nominal_transaksi, t.tanggal_bayar, t.tanggal_konfirmasi, t.saldo_setelah, t.keterangan, t.pendaftaran_id, r.nama, r.nomor AS nomor_pendaftaran, (SELECT nama FROM kanal_pembayaran WHERE id = t.kanal_id) AS metode",
   });
 }
@@ -121,7 +121,7 @@ export async function daftarNotifikasi(opts: { q?: string; kategori?: string; pa
   const args: unknown[] = [];
   const w = klausa([cari(args, opts.q, ["n.judul", "r.nama", "n.templat_kode"]), pilih(args, opts.kategori, FILTER.kategoriNotifikasi, "n.kategori")]);
   return ambilHalaman<{ id: number; kategori: string; judul: string; isi: string; tujuan: string; tujuan_ref: string | null; dibuat_pada: string; pendaftaran_id: number; templat_kode: string | null; kanal: string; status_kirim: string; galat: string | null; nama: string }>({
-    dari: `notifikasi n JOIN pendaftaran r ON r.id = n.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "n.id DESC",
+    dari: `notifikasi n JOIN pendaftaran_aktif r ON r.id = n.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "n.id DESC",
     pilihan: "n.id, n.kategori, n.judul, n.isi, n.tujuan, n.tujuan_ref, n.dibuat_pada, n.pendaftaran_id, n.templat_kode, n.kanal, n.status_kirim, n.galat, r.nama",
   });
 }
@@ -151,8 +151,8 @@ export async function daftarPasien(opts: { q?: string; page?: number; per?: numb
   const base = `
     SELECT p.no_rm, p.nama, p.no_hp, l.status_pendaftaran AS status_terakhir, l.id AS pendaftaran_id,
            COALESCE(c.jumlah, 0) AS jumlah, COALESCE(c.saldo, 0)::bigint AS total_saldo
-    FROM pasien p
-    LEFT JOIN LATERAL (SELECT id, status_pendaftaran FROM pendaftaran d WHERE d.no_rm = p.no_rm ORDER BY id DESC LIMIT 1) l ON true
+    FROM pasien_aktif p
+    LEFT JOIN LATERAL (SELECT id, status_pendaftaran FROM pendaftaran_aktif d WHERE d.no_rm = p.no_rm ORDER BY id DESC LIMIT 1) l ON true
     LEFT JOIN LATERAL (SELECT count(*)::int AS jumlah, sum(saldo) AS saldo FROM v_pendaftaran_ringkas v WHERE v.no_rm = p.no_rm) c ON true`;
   const total = (await pool.query(`SELECT count(*)::int AS n FROM (${base}) x ${w}`, args)).rows[0].n as number;
   const { rows } = await pool.query(`SELECT * FROM (${base}) x ${w} ORDER BY nama LIMIT ${limit} OFFSET ${offset}`, args);
@@ -166,9 +166,9 @@ export async function detailPasien(noRm: string) {
        FROM v_pendaftaran_ringkas v JOIN faskes f ON f.id = v.faskes_id JOIN paket k ON k.id = v.paket_id WHERE v.no_rm = $1 ORDER BY v.id DESC`, [noRm]),
     pool.query(
       `SELECT t.nomor, t.jenis, t.nominal_transaksi, t.tanggal_bayar, t.saldo_setelah, r.nomor AS nomor_pendaftaran
-       FROM transaksi t JOIN pendaftaran r ON r.id = t.pendaftaran_id WHERE r.no_rm = $1 ORDER BY t.id DESC`, [noRm]),
+       FROM transaksi t JOIN pendaftaran_aktif r ON r.id = t.pendaftaran_id WHERE r.no_rm = $1 ORDER BY t.id DESC`, [noRm]),
   ]);
-  const profil = (await pool.query("SELECT no_rm, nama, no_hp FROM pasien WHERE no_rm = $1", [noRm])).rows[0] as { no_rm: string; nama: string; no_hp: string } | undefined;
+  const profil = (await pool.query("SELECT no_rm, nama, no_hp FROM pasien_aktif WHERE no_rm = $1", [noRm])).rows[0] as { no_rm: string; nama: string; no_hp: string } | undefined;
   return { profil, pendaftaran: pend.rows, transaksi: trx.rows };
 }
 
@@ -203,7 +203,7 @@ export async function daftarJadwal(opts: { q?: string; status?: string; page?: n
   const args: unknown[] = [];
   const w = klausa([cari(args, opts.q, ["r.nama", "r.nomor", "j.nomor_tagihan"]), pilih(args, opts.status, FILTER.statusJadwal, "j.status_tampil")]);
   return ambilHalaman<{ id: number; pendaftaran_id: number; urutan: number; periode: string; jatuh_tempo: string; nominal: number; status_tampil: string; nomor_tagihan: string | null; nama: string; nomor: string; jumlah_cicilan: number }>({
-    dari: `v_jadwal_cicilan j JOIN pendaftaran r ON r.id = j.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "j.jatuh_tempo, j.pendaftaran_id, j.urutan",
+    dari: `v_jadwal_cicilan j JOIN pendaftaran_aktif r ON r.id = j.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "j.jatuh_tempo, j.pendaftaran_id, j.urutan",
     pilihan: "j.id, j.pendaftaran_id, j.urutan, j.periode, j.jatuh_tempo, j.nominal, j.status_tampil, j.nomor_tagihan, r.nama, r.nomor, r.jumlah_cicilan",
   });
 }

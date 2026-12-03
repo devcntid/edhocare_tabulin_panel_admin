@@ -9,7 +9,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ no_rm: string }
     if (process.env.ALLOW_PASIEN_UJI !== "1") throw new ApiError(404, "TIDAK_DITEMUKAN", "Data tidak ditemukan.");
     wajibKunciApi(req);
     const { no_rm } = await ctx.params;
-    const { rows } = await pool.query("SELECT no_rm, nama, no_hp, dibuat_pada FROM pasien WHERE no_rm = $1", [no_rm]);
+    const { rows } = await pool.query("SELECT no_rm, nama, no_hp, dibuat_pada FROM pasien_aktif WHERE no_rm = $1", [no_rm]);
     if (!rows[0]) throw new ApiError(404, "TIDAK_DITEMUKAN", "Pasien tidak ditemukan.");
     return NextResponse.json({ data: rows[0] });
   } catch (e) {

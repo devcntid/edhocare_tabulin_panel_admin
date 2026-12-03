@@ -1,6 +1,6 @@
-import { Baby, BedDouble, Bell, Building2, CalendarClock, ClipboardList, CreditCard, FileText, History, LayoutDashboard, Plug, ReceiptText, Settings, Tags, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Archive, Baby, BedDouble, Bell, Building2, CalendarClock, ClipboardList, CreditCard, FileText, History, LayoutDashboard, Plug, ReceiptText, Settings, Tags, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 
-export type ItemMenu = { href: string; label: string; icon: LucideIcon; aksi?: "kelola_pengguna" };
+export type ItemMenu = { href: string; label: string; icon: LucideIcon; aksi?: "kelola_pengguna" | "hapus_data" };
 export const MENU: { title: string; items: ItemMenu[] }[] = [
   { title: "Ringkasan", items: [{ href: "/", label: "Dasbor", icon: LayoutDashboard }] },
   {
@@ -37,6 +37,7 @@ export const MENU: { title: string; items: ItemMenu[] }[] = [
       { href: "/pengaturan", label: "Pengaturan", icon: Settings },
       { href: "/audit", label: "Audit log", icon: History },
       { href: "/pengguna", label: "Pengguna", icon: Users, aksi: "kelola_pengguna" },
+      { href: "/terhapus", label: "Data terhapus", icon: Archive, aksi: "hapus_data" },
     ],
   },
 ];

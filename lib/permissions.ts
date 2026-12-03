@@ -5,7 +5,8 @@ export type Aksi =
   | "verifikasi"      // setujui / tolak / kedaluwarsa, manual registration
   | "keuangan"        // pasang VA, tagihan, setoran, koreksi, selesai
   | "kelola_pengguna"
-  | "kelola_paket";
+  | "kelola_paket"
+  | "hapus_data";     // soft delete / restore of pendaftaran and pasien, super admin only
 
 const MATRIX: Record<Aksi, Peran[]> = {
   lihat: ["super_admin", "admin_program", "keuangan"],
@@ -13,6 +14,7 @@ const MATRIX: Record<Aksi, Peran[]> = {
   keuangan: ["super_admin", "keuangan"],
   kelola_pengguna: ["super_admin"],
   kelola_paket: ["super_admin"],
+  hapus_data: ["super_admin"],
 };
 
 export const can = (peran: Peran, aksi: Aksi) => MATRIX[aksi].includes(peran);

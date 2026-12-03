@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   try {
     wajibKunciApi(req);
     const { no_rm } = schema.parse(await jsonBody(req));
-    const { rowCount } = await pool.query("SELECT 1 FROM pasien WHERE no_rm = $1", [no_rm]);
+    const { rowCount } = await pool.query("SELECT 1 FROM pasien_aktif WHERE no_rm = $1", [no_rm]);
     if (!rowCount) throw new ApiError(404, "TIDAK_DITEMUKAN", "Pasien tidak ditemukan.");
     return NextResponse.json({ data: { access_token: await buatTokenPasien(no_rm), token_type: "Bearer", expires_in: TOKEN_PASIEN_DETIK } });
   } catch (e) {

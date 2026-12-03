@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/badge";
+import { HapusSoftButton } from "@/components/hapus-soft-button";
 import { Halaman, PageHeader, Section, TombolDetail } from "@/components/page";
 import { Pager, Table, Uang, one, pageNum, perNum } from "@/components/table";
 import { fmtTgl } from "@/lib/format";
+import { can } from "@/lib/permissions";
+import { getCurrentUser } from "@/lib/session";
 import { potong } from "@/lib/services/daftar";
 import { detailPasien } from "@/lib/services/laporan";
 
@@ -11,14 +14,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const noRm = decodeURIComponent((await params).noRm);
   const sp = await searchParams;
   const qs = Object.fromEntries(Object.entries(sp).flatMap(([k, v]) => (one(v) ? [[k, one(v) as string]] : [])));
-  const d = await detailPasien(noRm);
+  const [d, user] = await Promise.all([detailPasien(noRm), getCurrentUser()]);
   if (!d.profil) notFound();
   const pd = potong(d.pendaftaran, pageNum(sp.pd_page), perNum(sp.pd_per));
   const tx = potong(d.transaksi, pageNum(sp.tx_page), perNum(sp.tx_per));
   const basis = `/pasien/${encodeURIComponent(noRm)}`;
   return (
     <Halaman>
-      <PageHeader title={d.profil.nama} desc={`No. RM ${noRm} · ${d.profil.no_hp} · data dari aplikasi/API (hanya baca)`} />
+      <PageHeader title={d.profil.nama} desc={`No. RM ${noRm} · ${d.profil.no_hp} · data dari aplikasi/API (hanya baca)`}
+        aksi={user && can(user.peran, "hapus_data") ? <HapusSoftButton entitas="pasien" refId={noRm} nama={noRm} setelah="/pasien" rincian={d.pendaftaran.length ? `Pasien masih punya ${d.pendaftaran.length} pendaftaran; hapus pendaftarannya dulu.` : "Pasien tidak punya pendaftaran."} /> : undefined} />
       <Section id="pendaftaran" title="Pendaftaran">
         <Table head={["No.", "Faskes", "Kamar · Persalinan", "Status", "Saldo", "Terkirim", "Aksi"]}>
           {pd.rows.map((p) => (
