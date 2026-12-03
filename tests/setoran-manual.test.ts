@@ -74,15 +74,18 @@ describe("manual deposit confirmation (finance)", () => {
     expect(await saldo(pid)).toBe(0);
   });
 
-  it("refuses manual confirmation while a gateway payment is waiting for the bill, and allows it again once that charge expired", async () => {
-    await db.query("INSERT INTO pembayaran_gateway (order_id, pendaftaran_id, tagihan_id, nominal, bank, nomor_va) VALUES ('ORD-MANUAL-1',$1,$2,$3,'bca','111')", [pid, tagihan.id, tagihan.nominal]);
-    expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "MENUNGGU_GATEWAY", status: 409 });
-    expect(await saldo(pid)).toBe(0);
-    await db.query("UPDATE pembayaran_gateway SET status = 'kedaluwarsa' WHERE order_id = 'ORD-MANUAL-1'");
+  it("rejects a proof of the wrong type or with a renamed extension", async () => {
+    const klaim = await import("@/lib/services/klaim");
+    expect(await galat(klaim.bacaBerkasBukti(new File(["x"], "a.txt", { type: "text/plain" })))).toMatchObject({ status: 415 });
+    expect(await galat(klaim.bacaBerkasBukti(new File(["bukan png"], "a.png", { type: "image/png" })))).toMatchObject({ status: 415 });
   });
 
-  it("confirms a transfer: balance up, bill paid, ledger row by the admin, notification and audit", async () => {
-    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin);
+  it("confirms a transfer: balance up, bill paid, ledger row by the admin, notification and audit; also while a gateway payment waits, which is then closed, and keeps the proof", async () => {
+    await db.query("INSERT INTO pembayaran_gateway (order_id, pendaftaran_id, tagihan_id, nominal, bank, nomor_va) VALUES ('ORD-MANUAL-1',$1,$2,$3,'bca','111')", [pid, tagihan.id, tagihan.nominal]);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin, { nama: "bukti.png", tipe: "image/png", isi: png });
+    expect((await db.query("SELECT status FROM pembayaran_gateway WHERE order_id = 'ORD-MANUAL-1'")).rows[0].status).toBe("kedaluwarsa");
+    expect(await (await import("@/lib/services/klaim")).berkasSetoran(Number(t.id))).toMatchObject({ nama: "bukti.png", tipe: "image/png", isi: png });
     expect(t.jenis).toBe("DP");
     expect(Number(t.kanal_id)).toBe(kanal);
     expect([Number(t.tagihan_id), Number(t.dikonfirmasi_oleh)]).toEqual([tagihan.id, admin]);

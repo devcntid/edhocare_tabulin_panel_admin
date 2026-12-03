@@ -14,7 +14,7 @@ const ATURAN: Record<string, { nama: string; satuan: string; ket: string }> = {
   hari_jatuh_tempo: { nama: "Tanggal jatuh tempo tagihan bulanan", satuan: "tanggal tiap bulan", ket: "Tagihan bulanan jatuh tempo pada tanggal ini." },
   hari_tempo_dp: { nama: "Batas waktu pembayaran DP", satuan: "hari", ket: "Tenggat DP dihitung sejak VA dipasang." },
   toleransi_hari: { nama: "Toleransi keterlambatan", satuan: "hari", ket: "Selisih hari yang masih dianggap tepat waktu." },
-  fitur_klaim_aktif: { nama: "Fitur \"Saya sudah bayar\" (K9)", satuan: "0 = mati, 1 = hidup", ket: "Bila hidup, pasien dapat melaporkan transfer dengan bukti dari aplikasi. Keputusan K9 belum final, biarkan 0 sampai diputuskan." },
+  fitur_klaim_aktif: { nama: "Fitur \"Saya sudah bayar\" (K9)", satuan: "0 = mati, 1 = hidup", ket: "Bila hidup, pasien dapat melaporkan transfer dengan bukti dari aplikasi; buktinya tampil di detail pendaftaran dan laporan dikonfirmasi bersama setoran tagihannya. Keputusan K9 belum final, biarkan 0 sampai diputuskan." },
 };
 
 export default async function Page() {

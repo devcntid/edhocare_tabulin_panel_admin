@@ -14,6 +14,7 @@ import { kanalManual } from "@/lib/services/laporan";
 import { detail } from "@/lib/services/pendaftaran";
 import { potong } from "@/lib/services/daftar";
 import { addDays } from "@/lib/services/tabungan";
+import { KonfirmasiSetoran } from "@/components/konfirmasi-setoran";
 import { Actions, KoreksiButton, TolakKlaimButton } from "./actions";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -28,6 +29,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const bisaKeuangan = !!user && can(user.peran, "keuangan");
   const bisaVerifikasi = !!user && can(user.peran, "verifikasi");
   const [jd, tg, kl, bb, nf, rw] = [hal(d.jadwal, "jd"), hal(d.tagihan, "tg"), hal(klaim, "kl"), hal(d.transaksi, "bb"), hal(d.notifikasi, "nf"), hal(d.audit, "rw")];
+  const tagihanBelumLunas = d.tagihan.filter((t) => t.status !== "lunas").map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }));
+  const tanggalMaks = addDays(d.hari_ini, -1);
   const pager = (h: { page: number; pages: number; total: number; per: number }, awalan: string, jangkar: string) => (
     <Pager basis={`/pendaftaran/${p.id}`} params={qs} page={h.page} pages={h.pages} total={h.total} per={h.per} awalan={awalan} jangkar={jangkar} />
   );
@@ -63,9 +66,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         id={p.id} status={p.status_pendaftaran}
         bisaVerifikasi={bisaVerifikasi} bisaKeuangan={bisaKeuangan}
         tagihanBaru={d.tagihan_baru}
-        tagihanBelumLunas={d.tagihan.filter((t) => t.status !== "lunas" && !t.menunggu_gateway).map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }))}
+        tagihanBelumLunas={tagihanBelumLunas}
         metode={metode}
-        tanggalMaks={addDays(d.hari_ini, -1)}
+        tanggalMaks={tanggalMaks}
       />
 
       <StatGrid>
@@ -126,7 +129,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 <td>{k.bank_asal}<div className="text-xs text-[#888]">{k.nama_pengirim}</div></td><td>{fmtTgl(k.dikirim_pada)}</td>
                 <td><Badge value={k.status} />{k.alasan_penolakan && <div className="text-xs text-[#888]">{k.alasan_penolakan}</div>}</td>
                 <td><a className="text-xs underline" href={`/api/klaim/${k.id}/berkas`} target="_blank" rel="noreferrer">{k.nama_berkas}</a></td>
-                <td>{bisaKeuangan && k.status === "menunggu_konfirmasi" && p.status_pendaftaran === "aktif" ? <TolakKlaimButton id={k.id} nomor={k.nomor} /> : null}</td>
+                <td>
+                  {bisaKeuangan && k.status === "menunggu_konfirmasi" && p.status_pendaftaran === "aktif" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <KonfirmasiSetoran id={p.id} tagihan={tagihanBelumLunas} metode={metode} tanggalMaks={tanggalMaks} awal={k.tagihan_id} awalNominal={Number(k.nominal_transfer)} awalTanggal={k.tanggal_transfer} gaya="baris" tombol="Konfirmasi" />
+                      <TolakKlaimButton id={k.id} nomor={k.nomor} />
+                    </div>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </Table>
@@ -140,7 +150,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             const sudahDikoreksi = d.transaksi.some((x) => x.koreksi_dari === t.id);
             return (
               <tr key={t.id}>
-                <td>{t.nomor}<a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti`}>PDF</a></td><td>{t.jenis}{t.sumber === "api" && <span className="ml-1 text-xs text-[#888]">(API)</span>}</td><td>{fmtTgl(t.tanggal_bayar)}</td>
+                <td>{t.nomor}<a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti`}>PDF</a>
+                  {t.nama_bukti && <a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti-transfer`} target="_blank" rel="noreferrer">Bukti transfer</a>}</td><td>{t.jenis}{t.sumber === "api" && <span className="ml-1 text-xs text-[#888]">(API)</span>}</td><td>{fmtTgl(t.tanggal_bayar)}</td>
                 <Uang v={t.nominal_transaksi} />
                 <Uang v={t.saldo_setelah} /><td>{fmtTgl(t.tanggal_konfirmasi)}<div className="text-xs text-[#888]">{t.admin_nama}</div></td>
                 <td>{t.keterangan ?? ""}</td>

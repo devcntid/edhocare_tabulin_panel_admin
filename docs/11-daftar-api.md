@@ -44,7 +44,8 @@ Izin admin (`lib/permissions.ts`):
 | POST | `/api/pendaftaran/{id}/kedaluwarsa` | Tandai kedaluwarsa. | verifikasi |
 | POST | `/api/pendaftaran/{id}/pasang-va` | Pasang nomor VA (16 digit; kosong = dibuat otomatis, dengan awalan `MIDTRANS_VA_PREFIX` bila diisi), terbitkan tagihan DP, status menjadi `aktif`. | keuangan |
 | POST | `/api/pendaftaran/{id}/tagihan` | Terbitkan tagihan bulanan (`periode` YYYY-MM, opsional). | keuangan |
-| POST | `/api/pendaftaran/{id}/setoran` | Konfirmasi setoran manual dari transfer bank manual atau tunai yang sudah dicek (`tanggal_bayar`, `nominal`, `kanal_id` wajib, `tagihan_id` opsional). `kanal_id` harus metode aktif berjenis `transfer_manual` atau `tunai`, selain itu ditolak (409 `METODE_TIDAK_VALID`); metode tercatat di transaksi. Tanggal harus sebelum hari ini (H+1), nominal tidak boleh kurang dari tagihan. Hanya untuk jalur manual: tagihan yang punya pembayaran gateway berstatus menunggu ditolak (409 `MENUNGGU_GATEWAY`), karena callback gateway yang mengkonfirmasinya. Menambah saldo, melunasi tagihan, mengirim notifikasi. | keuangan |
+| POST | `/api/pasien` | Tambah pasien dari panel (`no_rm`, `nama`, `no_hp` 10 sampai 13 digit). No. RM yang sudah ada ditolak (409 `DUPLIKAT`). Tercatat di audit. | verifikasi |
+| POST | `/api/pendaftaran/{id}/setoran` | Konfirmasi setoran manual dari transfer bank manual atau tunai yang sudah dicek (`tanggal_bayar`, `nominal`, `kanal_id` wajib, `tagihan_id` opsional). Body JSON, atau `multipart/form-data` dengan field yang sama plus berkas `bukti` opsional (JPG, PNG, PDF, maks 3 MB; tipe dan isi dicek) yang disimpan bersama setoran. `kanal_id` harus metode aktif berjenis `transfer_manual` atau `tunai`, selain itu ditolak (409 `METODE_TIDAK_VALID`); metode tercatat di transaksi. Tanggal harus sebelum hari ini (H+1), nominal tidak boleh kurang dari tagihan. Tagihan yang masih menunggu pembayaran gateway tetap bisa dikonfirmasi manual (pasien membayar lewat WA atau kasir): pembayaran gateway yang menunggu ditutup (`kedaluwarsa`), dan bila pasien tetap membayarnya, callback gateway mencatatnya sebagai setoran tambahan. Menambah saldo, melunasi tagihan (klaim pasien untuk tagihan itu menjadi `dikonfirmasi`), mengirim notifikasi. | keuangan |
 | POST | `/api/pendaftaran/{id}/selesai` | Tandai program selesai. | keuangan |
 | POST | `/api/tagihan/{id}/pengingat` | Kirim pengingat tagihan (notifikasi dari templat). | keuangan |
 | POST | `/api/transaksi/{id}/koreksi` | Koreksi transaksi dengan `alasan` (buku besar append-only: dibuat baris koreksi, bukan ubah). | keuangan |
@@ -166,6 +167,7 @@ Kode E-xx mengikuti kontrak. Daftar memakai paginasi cursor (`limit` 1–50, `cu
 |---|---|---|---|
 | GET | `/api/klaim/{id}/berkas` | Lihat bukti transfer yang diunggah pasien (inline, sandbox). | lihat |
 | GET | `/api/transaksi/{id}/bukti` | Unduh PDF kuitansi satu transaksi. | lihat |
+| GET | `/api/transaksi/{id}/bukti-transfer` | Lihat bukti transfer yang dilampirkan admin saat konfirmasi setoran manual (inline, sandbox). 404 bila tidak ada lampiran. | lihat |
 
 ---
 

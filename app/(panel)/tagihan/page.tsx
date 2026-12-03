@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       sel: (g) => (
         <>
           <TombolDetail href={`/pendaftaran/${g.pendaftaran_id}`} />
-          {bisa && g.status_tampil !== "lunas" && g.status_pendaftaran === "aktif" && !g.menunggu_gateway && (
+          {bisa && g.status_tampil !== "lunas" && g.status_pendaftaran === "aktif" && (
             <KonfirmasiSetoran id={g.pendaftaran_id} tagihan={[{ id: g.id, nomor: g.nomor, nominal: Number(g.nominal) }]} metode={metode} awal={g.id} gaya="baris" tombol="Konfirmasi setoran" tanggalMaks={tanggalMaks} />
           )}
           {bisa && g.status_tampil !== "lunas" && <PengingatButton id={g.id} nomor={g.nomor} lewat={g.status_tampil === "lewat_jatuh_tempo"} />}
