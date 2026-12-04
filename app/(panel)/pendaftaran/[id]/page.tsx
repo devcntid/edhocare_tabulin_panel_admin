@@ -71,7 +71,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         bisaVerifikasi={bisaVerifikasi} bisaKeuangan={bisaKeuangan}
         tagihanBaru={d.tagihan_baru}
         tagihanBaruAlasan={d.tagihan_baru_alasan}
-        tagihanBelumLunas={d.tagihan.filter((t) => t.status !== "lunas" && !t.menunggu_gateway).map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }))}
+        tagihanBelumLunas={d.tagihan.filter((t) => t.status !== "lunas").map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }))}
         metode={metode}
         tanggalMaks={d.hari_ini}
       />
@@ -124,7 +124,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Table head={["No.", "Jenis", "Periode", "Nominal", "Jatuh tempo", "Status", "Bukti", "Ref. transaksi", ...(bisaKeuangan ? ["Aksi"] : [])]} empty={!d.tagihan.length}>
           {tg.rows.map((t) => {
             const b = buktiTagihan.get(Number(t.id));
-            const terbuka = t.status !== "lunas" && p.status_pendaftaran === "aktif" && !t.menunggu_gateway;
+            const terbuka = t.status !== "lunas" && p.status_pendaftaran === "aktif";
             const ditolak = t.status !== "lunas" && b?.status === "ditolak";
             return (
               <tr key={t.id}><td>{t.nomor}</td><td>{t.jenis === "dp" ? "DP" : "Bulanan"}</td><td>{t.periode}</td><Uang v={t.nominal} />
@@ -168,7 +168,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             const sudahDikoreksi = d.transaksi.some((x) => x.koreksi_dari === t.id);
             return (
               <tr key={t.id}>
-                <td>{t.nomor}<a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti`}>PDF</a></td><td>{t.jenis}{t.sumber === "api" && <span className="ml-1 text-xs text-[#888]">(API)</span>}</td><td>{fmtTgl(t.tanggal_bayar)}</td>
+                <td>{t.nomor}<a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti`}>PDF</a>
+                  {t.nama_bukti && <a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti-transfer`} target="_blank" rel="noreferrer">Bukti transfer</a>}</td><td>{t.jenis}{t.sumber === "api" && <span className="ml-1 text-xs text-[#888]">(API)</span>}</td><td>{fmtTgl(t.tanggal_bayar)}</td>
                 <Uang v={t.nominal_transaksi} />
                 <Uang v={t.saldo_setelah} /><td>{fmtTgl(t.tanggal_konfirmasi)}<div className="text-xs text-[#888]">{t.admin_nama}</div></td>
                 <td>{t.keterangan ?? ""}</td>

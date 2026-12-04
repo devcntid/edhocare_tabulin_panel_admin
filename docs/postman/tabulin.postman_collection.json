@@ -508,7 +508,7 @@
                     }
                   ]
                 },
-                "description": "`sumber` = `kasir` (tanpa foto) atau `whatsapp` (wajib `file_bukti` JPG/PNG ≤1 MB dan `nama_pengirim`)."
+                "description": "`sumber` = `kasir` (tanpa foto) atau `whatsapp` (wajib `file_bukti` gambar JPG/PNG ≤2 MB dan `nama_pengirim`)."
               },
               "event": [
                 {
@@ -2631,7 +2631,7 @@
                 }
               ]
             },
-            "description": "Pilih file JPG/PNG ≤1 MB di field `file_bukti` (tidak bisa disimpan di collection). `bank_asal` dan `nominal_transfer` opsional. Galat: 404 tagihan bukan milik pasien, 409 TAGIHAN_SUDAH_LUNAS / KLAIM_SUDAH_ADA, 413, 415, 422, 429 BATAS_UNGGAH (5/jam)."
+            "description": "Pilih file gambar JPG/PNG ≤2 MB di field `file_bukti` (tidak bisa disimpan di collection). `bank_asal` dan `nominal_transfer` opsional. Galat: 404 tagihan bukan milik pasien, 409 TAGIHAN_SUDAH_LUNAS / KLAIM_SUDAH_ADA, 413, 415, 422, 429 BATAS_UNGGAH (5/jam)."
           },
           "event": [
             {

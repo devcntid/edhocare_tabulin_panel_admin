@@ -59,7 +59,7 @@ afterAll(async () => {
 
 describe("claims switch (on since 0022)", () => {
   it("is on in GET /program, and switching it off refuses E-13 / E-15 with FITUR_TIDAK_AKTIF", async () => {
-    expect((await app.program()).konfigurasi).toMatchObject({ fitur_klaim_aktif: true, ukuran_maks_bukti_mb: 1, tipe_bukti_diizinkan: ["image/jpeg", "image/png"] });
+    expect((await app.program()).konfigurasi).toMatchObject({ fitur_klaim_aktif: true, ukuran_maks_bukti_mb: 2, tipe_bukti_diizinkan: ["image/jpeg", "image/png"] });
     await setFitur(0);
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form(), null))).toMatchObject({ status: 403, code: "FITUR_TIDAK_AKTIF" });
     expect(await galat(klaim.daftarKlaim(pasien("RM-1"), url(), h))).toMatchObject({ status: 403, code: "FITUR_TIDAK_AKTIF" });
@@ -89,7 +89,7 @@ describe("claims (E-13, E-15, TGH-10)", () => {
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form(), "kunci-klaim-2"))).toMatchObject({ status: 409, code: "KLAIM_SUDAH_ADA" });
   });
 
-  it("validates the fields named in bukti.isian, the method, file type, signature and the 1 MB cap", async () => {
+  it("validates the fields named in bukti.isian, the method, file type, signature and the 2 MB cap", async () => {
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({ nama_pengirim: undefined, tanggal_transfer: undefined }, null), null))).toMatchObject({
       status: 422, fields: { nama_pengirim: "Isi nama pengirim sesuai rekening yang dipakai transfer.", tanggal_transfer: expect.any(String), file_bukti: expect.any(String) },
     });
@@ -97,7 +97,7 @@ describe("claims (E-13, E-15, TGH-10)", () => {
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({ kode_metode: "tunai" }), null))).toMatchObject({ status: 422, fields: { kode_metode: expect.any(String) } });
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({}, { data: Buffer.from("%PDF-1.4"), type: "application/pdf" }), null))).toMatchObject({ status: 415, code: "TIPE_BERKAS_TIDAK_DIDUKUNG" });
     expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({}, { data: Buffer.from("bukan png"), type: "image/png" }), null))).toMatchObject({ status: 415 });
-    expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({}, { data: Buffer.concat([JPG, Buffer.alloc(1024 * 1024)]), type: "image/jpeg" }), null))).toMatchObject({ status: 413, code: "BERKAS_TERLALU_BESAR" });
+    expect(await galat(klaim.ajukanKlaim(pasien("RM-1"), form({}, { data: Buffer.concat([JPG, Buffer.alloc(2 * 1024 * 1024)]), type: "image/jpeg" }), null))).toMatchObject({ status: 413, code: "BERKAS_TERLALU_BESAR" });
   });
 
   it("refuses another patient's bill and a patient without an active enrollment", async () => {

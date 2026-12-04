@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api";
 import { pool } from "@/lib/db";
 
 /** Proof rules shared by E-13 (app) and the admin "Input bukti" route; also sent to the app in `pembayaran.metode[].bukti`. */
-export const ATURAN_BUKTI = { tipe: ["image/jpeg", "image/png"] as string[], maks_kb: 1024 };
+export const ATURAN_BUKTI = { tipe: ["image/jpeg", "image/png"] as string[], maks_kb: 2048 };
 
 // The declared type must match the file's first bytes, so a renamed file cannot slip through.
 const TANDA: Record<string, number[]> = { "image/jpeg": [0xff, 0xd8, 0xff], "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };

@@ -139,3 +139,10 @@ export type KlaimAdmin = KlaimRow & { tagihan_id: number; nama_berkas: string | 
 export async function klaimPendaftaran(pendaftaranId: number) {
   return (await pool.query(`SELECT ${KOLOM}, k.tagihan_id, k.nama_berkas, k.ukuran_berkas FROM ${DARI} WHERE k.pendaftaran_id = $1 ORDER BY k.id DESC`, [pendaftaranId])).rows as KlaimAdmin[];
 }
+
+/** Proof attached by the admin to a manually confirmed deposit (table bukti_setoran, migration 0022_konfirmasi_manual_tagihan_gateway). Validated by `periksaBerkas` (lib/services/berkas.ts). */
+export async function berkasSetoran(transaksiId: number) {
+  const k = (await pool.query("SELECT nama_berkas, tipe_berkas, isi_berkas FROM bukti_setoran WHERE transaksi_id = $1", [transaksiId])).rows[0];
+  if (!k) throw new ApiError(404, "TIDAK_DITEMUKAN", "Data tidak ditemukan.");
+  return { nama: k.nama_berkas as string, tipe: k.tipe_berkas as string, isi: k.isi_berkas as Buffer };
+}

@@ -5,7 +5,7 @@ import { PAGE_SIZE, PER_HALAMAN, perValid } from "@/lib/paging";
 import { ApiError } from "@/lib/api";
 import { HP_VALID, normalisasiHp } from "@/lib/telepon";
 import { fmtTgl } from "@/lib/format";
-import { daftarMaster, paketUntuk, tarifPaket } from "@/lib/services/master";
+import { daftarMaster, daftarTarifPaket, paketUntuk, tarifPaket } from "@/lib/services/master";
 import { persetujuanAktif } from "@/lib/services/persetujuan";
 import { badgeInfo, daysBetween, hitungPaket, nominalTagihan, periodeDefault, type PaketInfo, type Rencana, type TagihanLite } from "@/lib/services/tabungan";
 
@@ -71,7 +71,7 @@ export async function detail(id: number) {
   if (!p) throw new ApiError(404, "TIDAK_DITEMUKAN", "Pendaftaran tidak ditemukan.");
   const [tagihan, transaksi, notifikasi, audit, cfg, hariIni, jadwal, bill] = await Promise.all([
     pool.query("SELECT v.*, EXISTS (SELECT 1 FROM pembayaran_gateway pg WHERE pg.tagihan_id = v.id AND pg.status = 'menunggu') AS menunggu_gateway FROM v_tagihan_status v WHERE v.pendaftaran_id = $1 ORDER BY v.periode, v.id", [id]),
-    pool.query("SELECT t.*, a.nama AS admin_nama FROM transaksi t LEFT JOIN pengguna_admin a ON a.id = t.dikonfirmasi_oleh WHERE pendaftaran_id = $1 ORDER BY t.id DESC", [id]),
+    pool.query("SELECT t.*, a.nama AS admin_nama, b.nama_berkas AS nama_bukti FROM transaksi t LEFT JOIN pengguna_admin a ON a.id = t.dikonfirmasi_oleh LEFT JOIN bukti_setoran b ON b.transaksi_id = t.id WHERE t.pendaftaran_id = $1 ORDER BY t.id DESC", [id]),
     pool.query("SELECT * FROM notifikasi WHERE pendaftaran_id = $1 ORDER BY id DESC", [id]),
     pool.query(
       `SELECT l.*, a.nama AS admin_nama FROM audit_log l LEFT JOIN pengguna_admin a ON a.id = l.pengguna_id
@@ -238,12 +238,13 @@ export type OpsiPasien = { no_rm: string; nama: string; no_hp: string | null; be
 export type OpsiHarga = { nama: string; harga: Record<number, number> };
 
 export async function opsiForm() {
-  const [m, pasien, setuju] = await Promise.all([
+  const [m, pasien, setuju, tarif] = await Promise.all([
     daftarMaster(),
     pool.query(`SELECT p.no_rm, p.nama, p.no_hp,
                        EXISTS (SELECT 1 FROM pendaftaran_aktif d WHERE d.no_rm = p.no_rm AND d.status_pendaftaran NOT IN ('ditolak','kedaluwarsa')) AS berjalan
                 FROM pasien_aktif p ORDER BY p.nama`),
     persetujuanAktif(),
+    daftarTarifPaket(),
   ]);
   return {
     persetujuan: { versi: setuju.versi, paragraf: setuju.paragraf },
@@ -251,6 +252,8 @@ export async function opsiForm() {
     cara: m.cara.filter((c) => c.aktif).map((c) => ({ nama: c.nama, harga: c.harga })) as OpsiHarga[],
     kelas: m.kelas.filter((k) => k.aktif).map((k) => ({ nama: k.nama, harga: k.harga, tier: k.tier, setoran_min_bulanan: k.setoran_min_bulanan })) as (OpsiHarga & { tier: string; setoran_min_bulanan: number })[],
     pasien: pasien.rows as OpsiPasien[],
+    /** Total tariff per faskes id, keyed "cara|kelas": the same value `siapkan` stores (tarif_paket, so an explicit package price wins over cara + kelas). */
+    tarif: Object.fromEntries(tarif.map((t) => [`${t.cara}|${t.kelas}`, t.tarif])) as Record<string, Record<number, number | null>>,
   };
 }
 
@@ -261,10 +264,25 @@ const setoranSchema = z.object({
   kanal_id: z.number("Pilih metode pembayaran.").int().positive("Pilih metode pembayaran."),
 });
 
-/** Manual deposit confirmation by finance (bank transfer or cash, checked the next day; kanal_id = the method used). Rules (H+1, under-payment, ownership of the bill) live in konfirmasi_setoran. */
-export async function konfirmasiSetoranManual(id: number, raw: unknown, adminId: number) {
+/** Manual deposit confirmation by finance (bank transfer or cash, checked the next day; kanal_id = the method used). Rules (pay date today or earlier, under-payment, ownership of the bill, closing a waiting gateway payment) live in konfirmasi_setoran.
+ *  `bukti` (optional, already validated by `bacaBerkasBukti`) is stored with the deposit in the same transaction. */
+export async function konfirmasiSetoranManual(id: number, raw: unknown, adminId: number, bukti?: { nama: string; tipe: string; isi: Buffer }) {
   const b = setoranSchema.parse(raw);
-  return panggil("konfirmasi_setoran", [id, b.tanggal_bayar, b.nominal, b.tagihan_id ?? null, adminId, b.kanal_id]);
+  const args = [id, b.tanggal_bayar, b.nominal, b.tagihan_id ?? null, adminId, b.kanal_id];
+  if (!bukti) return panggil("konfirmasi_setoran", args);
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const t = (await c.query("SELECT * FROM konfirmasi_setoran($1,$2,$3,$4,$5,$6)", args)).rows[0];
+    await c.query("INSERT INTO bukti_setoran (transaksi_id, nama_berkas, tipe_berkas, ukuran_berkas, isi_berkas) VALUES ($1,$2,$3,$4,$5)", [t.id, bukti.nama, bukti.tipe, bukti.isi.length, bukti.isi]);
+    await c.query("COMMIT");
+    return t;
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
 }
 
 /** Run a DB state-transition function and return its row. */

@@ -104,7 +104,7 @@ describe("pembayaran builder (plan §3)", () => {
       kode: "transfer_bank_manual", jenis: "transfer", nama: "Transfer bank", nominal: dp.nominal,
       detail: [{ label: "Bank", nilai: "Bank Syariah Indonesia", salin: false }, { label: "No. rekening", nilai: "7798998988", salin: true }, { label: "a.n.", nilai: "PT Uji", salin: false }],
       catatan: "Transfer dari ATM, mobile banking, atau teller. Nominal tepat memudahkan tim keuangan mencocokkan mutasi.", langkah: [], tautan_bayar: null,
-      bukti: { wajib: true, tipe: ["image/jpeg", "image/png"], maks_kb: 1024, isian: ["nama_pengirim", "tanggal_transfer"] },
+      bukti: { wajib: true, tipe: ["image/jpeg", "image/png"], maks_kb: 2048, isian: ["nama_pengirim", "tanggal_transfer"] },
     });
     const list = await app.tagihanList(pasien("RM-B"), new globalThis.URL("http://x/bills"), { limit: 20, offset: 0 });
     expect(list[0].pembayaran).toEqual(b.pembayaran);
@@ -207,12 +207,12 @@ describe("rekening tujuan and checkout switch", () => {
 describe("review fixes 2026-12-03: upload cap, audit, cash notice, origin, proof caching", () => {
   it("bacaFormBukti refuses an oversized body by Content-Length and while streaming (no Content-Length)", async () => {
     const { bacaFormBukti } = await import("@/lib/services/berkas");
-    const besar = new Uint8Array(1024 * 1024 + 70 * 1024);
+    const besar = new Uint8Array(2 * 1024 * 1024 + 70 * 1024);
     const byLen = new Request("http://x/u", { method: "POST", headers: { "content-length": String(besar.byteLength), "content-type": "multipart/form-data; boundary=x" }, body: besar });
     expect(await galat(bacaFormBukti(byLen))).toMatchObject({ status: 413, code: "BERKAS_TERLALU_BESAR" });
     const stream = new ReadableStream<Uint8Array>({
       start(c) {
-        for (let i = 0; i < 20; i++) c.enqueue(new Uint8Array(64 * 1024));
+        for (let i = 0; i < 40; i++) c.enqueue(new Uint8Array(64 * 1024));
         c.close();
       },
     });
