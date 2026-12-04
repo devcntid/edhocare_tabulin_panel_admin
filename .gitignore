@@ -12,3 +12,4 @@ npm-debug.log*
 next-env.d.ts
 /storage
 backup.sql
+.vercel

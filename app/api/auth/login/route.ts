@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { ApiError, errorResponse, jsonBody } from "@/lib/api";
+import { ApiError, errorResponse, hostDari, jsonBody } from "@/lib/api";
 import { pool } from "@/lib/db";
 import { setSessionCookie } from "@/lib/session";
 
@@ -15,7 +15,7 @@ const DUMMY = bcrypt.hashSync("tidak-dipakai", 10);
 export async function POST(req: Request) {
   try {
     const origin = req.headers.get("origin");
-    if (origin && new URL(origin).host !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
+    if (origin && hostDari(origin) !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
     const { email, password } = schema.parse(await jsonBody(req));
     const t = gagal.get(email);
     if (t && t.n >= 5 && t.sampai > Date.now()) throw new ApiError(429, "TERLALU_BANYAK", "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.");

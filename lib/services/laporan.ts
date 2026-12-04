@@ -12,13 +12,14 @@ export type NotifAdmin = { kunci: string; label: string; jumlah: number; href: s
 export async function notifikasiAdmin(): Promise<NotifAdmin[]> {
   const r = await pool.query(
     `SELECT (SELECT count(*) FROM pendaftaran_aktif WHERE status_pendaftaran = 'menunggu_verifikasi')::int AS verifikasi,
-            (SELECT count(*) FROM pendaftaran_aktif WHERE status_pendaftaran = 'va_disiapkan')::int AS va,
+            (SELECT count(*) FROM klaim_pembayaran k JOIN pendaftaran_aktif p ON p.id = k.pendaftaran_id
+              WHERE k.status = 'menunggu_konfirmasi' AND p.status_pendaftaran = 'aktif')::int AS bukti,
             (SELECT count(*) FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
               WHERE p.status_pendaftaran = 'aktif' AND g.status_tampil = 'lewat_jatuh_tempo')::int AS lewat`);
   const n = r.rows[0];
   return [
     { kunci: "verifikasi", label: "Pendaftaran menunggu verifikasi", jumlah: n.verifikasi, href: "/pendaftaran?status=menunggu_verifikasi" },
-    { kunci: "va", label: "Pendaftaran menunggu pemasangan VA", jumlah: n.va, href: "/pendaftaran?status=va_disiapkan" },
+    { kunci: "bukti", label: "Bukti bayar menunggu konfirmasi", jumlah: n.bukti, href: "/konfirmasi" },
     { kunci: "lewat", label: "Tagihan lewat jatuh tempo", jumlah: n.lewat, href: "/tagihan?status=lewat_jatuh_tempo" },
   ];
 }
@@ -69,6 +70,8 @@ export async function dasbor() {
        FROM audit_log l LEFT JOIN pengguna_admin a ON a.id = l.pengguna_id ORDER BY l.id DESC LIMIT 6`),
     pool.query("SELECT id, nomor, nama, dibuat_pada, status_pendaftaran FROM pendaftaran_aktif ORDER BY id DESC LIMIT 5"),
   ]);
+  const buktiMenunggu = (await pool.query(
+    "SELECT count(*)::int AS n FROM klaim_pembayaran k JOIN pendaftaran_aktif p ON p.id = k.pendaftaran_id WHERE k.status = 'menunggu_konfirmasi' AND p.status_pendaftaran = 'aktif'")).rows[0].n as number;
   const perStatus = Object.fromEntries(hitung.rows.map((r) => [r.s, r.n])) as Record<string, number>;
   const byPend = new Map<number, TagihanLite[]>();
   for (const t of tagihan.rows) byPend.set(t.pendaftaran_id, [...(byPend.get(t.pendaftaran_id) ?? []), t]);
@@ -81,6 +84,7 @@ export async function dasbor() {
   }
   return {
     perStatus,
+    buktiMenunggu,
     totalSaldo: aktif.rows.reduce((s, p) => s + p.saldo, 0),
     setoranBulanIni: setoranBulan.rows[0].total as number,
     menunggu: menunggu.rows as { id: number; nomor: string; nama: string; dibuat_pada: string }[],
@@ -101,10 +105,13 @@ export async function dasbor() {
 
 export async function daftarTagihan(opts: { q?: string; status?: string; page?: number; per?: number; semua?: boolean }) {
   const args: unknown[] = [];
-  const w = klausa([cari(args, opts.q, ["g.nomor", "r.nama", "r.nomor"]), pilih(args, opts.status, FILTER.statusTagihan, "g.status_tampil")]);
-  return ambilHalaman<{ id: number; nomor: string; jenis: string; periode: string; nominal: number; terbit_pada: string; jatuh_tempo: string; status_tampil: string; pendaftaran_id: number; nama: string; nomor_pendaftaran: string; status_pendaftaran: string; menunggu_gateway: boolean }>({
+  // "Belum dibayar" chip covers overdue bills too; every other value is a plain status_tampil filter from the allowlist.
+  const status = opts.status === "belum_dibayar" ? "g.status_tampil IN ('belum_dibayar','lewat_jatuh_tempo')" : pilih(args, opts.status, FILTER.statusTagihan, "g.status_tampil");
+  const w = klausa([cari(args, opts.q, ["g.nomor", "r.nama", "r.nomor"]), status]);
+  return ambilHalaman<{ id: number; nomor: string; jenis: string; periode: string; nominal: number; terbit_pada: string; jatuh_tempo: string; status_tampil: string; pendaftaran_id: number; nama: string; nomor_pendaftaran: string; status_pendaftaran: string; menunggu_gateway: boolean; bukti_ditolak: boolean }>({
     dari: `v_tagihan_status g JOIN pendaftaran_aktif r ON r.id = g.pendaftaran_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "g.id DESC",
-    pilihan: "g.id, g.nomor, g.jenis, g.periode, g.nominal, g.terbit_pada, g.jatuh_tempo, g.status_tampil, g.pendaftaran_id, r.nama, r.nomor AS nomor_pendaftaran, r.status_pendaftaran, EXISTS (SELECT 1 FROM pembayaran_gateway pg WHERE pg.tagihan_id = g.id AND pg.status = 'menunggu') AS menunggu_gateway",
+    pilihan: `g.id, g.nomor, g.jenis, g.periode, g.nominal, g.terbit_pada, g.jatuh_tempo, g.status_tampil, g.pendaftaran_id, r.nama, r.nomor AS nomor_pendaftaran, r.status_pendaftaran, EXISTS (SELECT 1 FROM pembayaran_gateway pg WHERE pg.tagihan_id = g.id AND pg.status = 'menunggu') AS menunggu_gateway,
+      (g.status = 'belum_dibayar' AND (SELECT k.status FROM klaim_pembayaran k WHERE k.tagihan_id = g.id ORDER BY k.id DESC LIMIT 1) = 'ditolak') AS bukti_ditolak`,
   });
 }
 
@@ -188,7 +195,7 @@ export async function daftarKanal() {
 
 /** Active methods finance can pick when confirming a deposit by hand (not the VA ones: those arrive on their own). */
 export async function kanalManual() {
-  return (await pool.query("SELECT id, nama FROM kanal_pembayaran WHERE aktif AND jenis IN ('transfer_manual','tunai') ORDER BY urutan, id")).rows as { id: number; nama: string }[];
+  return (await pool.query("SELECT id, nama, jenis FROM kanal_pembayaran WHERE aktif AND jenis IN ('transfer_manual','tunai') ORDER BY urutan, id")).rows as { id: number; nama: string; jenis: string }[];
 }
 
 export async function daftarLogApi(opts: { q?: string; hasil?: string; page?: number; per?: number; semua?: boolean }) {

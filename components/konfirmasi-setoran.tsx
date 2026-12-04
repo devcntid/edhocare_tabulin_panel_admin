@@ -9,15 +9,15 @@ export type TagihanTerbuka = { id: number; nomor: string; nominal: number };
 
 /**
  * Manual deposit confirmation (finance): a manual bank transfer or cash payment that has been checked. Used on the registration detail page and as a
- * shortcut on the bills list (`awal` preselects the bill and its nominal) and on a patient's payment claim (`awalTanggal`). An optional proof (JPG, PNG, PDF)
- * can be attached for patients who sent it over WhatsApp or came to the cashier. Rules (H+1, under-payment) are enforced by konfirmasi_setoran.
+ * shortcut on the bills list (`awal` preselects the bill and its nominal) and on a patient's payment claim (`awalTanggal`). An optional proof (JPG, PNG)
+ * can be attached for patients who sent it over WhatsApp or came to the cashier. Rules (date <= today, under-payment) are enforced by konfirmasi_setoran.
  */
 export function KonfirmasiSetoran({ id, tagihan, metode, tanggalMaks, awal, awalNominal, awalTanggal, gaya = "utama", tombol = "Konfirmasi setoran manual" }: {
   id: number;
   tagihan: TagihanTerbuka[];
   /** Active non-VA methods finance can pick. */
   metode: { id: number; nama: string }[];
-  /** Latest allowed transfer date: yesterday (H+1). */
+  /** Latest allowed payment date: today (D2). */
   tanggalMaks: string;
   /** Bill id preselected when the dialog opens. */
   awal?: number;
@@ -58,18 +58,18 @@ export function KonfirmasiSetoran({ id, tagihan, metode, tanggalMaks, awal, awal
           {metode.map((m) => <option key={m.id} value={m.id}>{m.nama}</option>)}
         </select>
       </Field>
-      <Field label="Tanggal bayar" hint="Paling lambat kemarin: konfirmasi paling cepat H+1.">
+      <Field label="Tanggal bayar" hint="Tanggal uang masuk sesuai mutasi rekening atau kuitansi kasir (hari ini atau sebelumnya).">
         <input className={input} type="date" required max={tanggalMaks} value={tanggal} onChange={(e) => setTanggal(e.target.value)} />
       </Field>
-      <Field label="Untuk tagihan" hint="Nominal tidak boleh kurang dari nominal tagihan. Tanpa tagihan dicatat sebagai setoran tambahan.">
+      <Field label="Untuk tagihan" hint="Nominal tidak boleh kurang dari nominal tagihan. Pembayaran yang kurang dari tagihan dicatat sebagai setoran tambahan (tanpa tagihan): saldo bertambah, tagihan tetap belum lunas.">
         <select className={input} value={tagihanId} onChange={(e) => pilih(e.target.value)}>
           <option value="">Setoran tambahan (tanpa tagihan)</option>
           {tagihan.map((t) => <option key={t.id} value={t.id}>{t.nomor} · {fmtRp(t.nominal)}</option>)}
         </select>
       </Field>
       <Field label="Nominal"><InputRp required value={nominal} onChange={setNominal} /></Field>
-      <Field label="Bukti transfer (opsional)" hint="JPG, PNG, atau PDF, maksimal 3 MB. Untuk pasien yang mengirim bukti lewat WA atau datang ke kasir.">
-        <input className={input} type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} />
+      <Field label="Bukti transfer (opsional)" hint="Gambar JPG atau PNG, maksimal 2 MB. Untuk pasien yang mengirim bukti lewat WA atau datang ke kasir.">
+        <input className={input} type="file" accept="image/jpeg,image/png" onChange={(e) => setBukti(e.target.files?.[0] ?? null)} />
       </Field>
     </FormDialog>
   );

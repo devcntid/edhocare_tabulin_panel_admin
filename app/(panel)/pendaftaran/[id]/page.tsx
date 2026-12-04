@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { Badge, label } from "@/components/badge";
+import { InputBukti, TandaiLunas, TolakBukti } from "@/components/bukti-aksi";
+import { BuktiViewer, type InfoBukti } from "@/components/bukti-viewer";
 import { HapusSoftButton } from "@/components/hapus-soft-button";
 import { Halaman, PageHeader, Section } from "@/components/page";
 import { Info, InfoGrid, Stat, StatGrid } from "@/components/stat";
@@ -13,9 +15,7 @@ import { klaimPendaftaran } from "@/lib/services/klaim";
 import { kanalManual } from "@/lib/services/laporan";
 import { detail } from "@/lib/services/pendaftaran";
 import { potong } from "@/lib/services/daftar";
-import { addDays } from "@/lib/services/tabungan";
-import { KonfirmasiSetoran } from "@/components/konfirmasi-setoran";
-import { Actions, KoreksiButton, TolakKlaimButton } from "./actions";
+import { Actions, KoreksiButton } from "./actions";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const id = Number((await params).id);
@@ -29,8 +29,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const bisaKeuangan = !!user && can(user.peran, "keuangan");
   const bisaVerifikasi = !!user && can(user.peran, "verifikasi");
   const [jd, tg, kl, bb, nf, rw] = [hal(d.jadwal, "jd"), hal(d.tagihan, "tg"), hal(klaim, "kl"), hal(d.transaksi, "bb"), hal(d.notifikasi, "nf"), hal(d.audit, "rw")];
-  const tagihanBelumLunas = d.tagihan.filter((t) => t.status !== "lunas").map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }));
-  const tanggalMaks = addDays(d.hari_ini, -1);
+  // Latest proof per bill (klaim is ordered newest first).
+  const buktiTagihan = new Map<number, InfoBukti & { status: string; klaimId: number; alasan: string | null }>();
+  for (const k of klaim) if (!buktiTagihan.has(Number(k.tagihan_id))) buktiTagihan.set(Number(k.tagihan_id), {
+    klaimId: k.id, nomorTagihan: k.nomor_tagihan, adaBerkas: k.ukuran_berkas != null, sumber: k.sumber, namaPengirim: k.nama_pengirim,
+    tanggalTransfer: k.tanggal_transfer, nominal: Number(k.nominal_transfer), catatan: k.catatan, status: k.status, alasan: k.alasan_penolakan,
+  });
+  const lunasSemua = p.status_pendaftaran !== "menunggu_verifikasi" && d.tagihan.length > 0 && d.tagihan.every((t) => t.status === "lunas") && d.bill.sisa === 0;
   const pager = (h: { page: number; pages: number; total: number; per: number }, awalan: string, jangkar: string) => (
     <Pager basis={`/pendaftaran/${p.id}`} params={qs} page={h.page} pages={h.pages} total={h.total} per={h.per} awalan={awalan} jangkar={jangkar} />
   );
@@ -41,12 +46,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         title={p.nama}
         lencana={<><Badge value={p.status_pendaftaran} />{d.status && <Badge value={d.status.badge} />}</>}
         desc={p.nomor}
-        aksi={user && can(user.peran, "hapus_data") ? <HapusSoftButton entitas="pendaftaran" refId={p.id} nama={p.nomor} setelah="/pendaftaran" rincian={`Saldo ${fmtRp(d.bill?.terbayar ?? 0)}. Tagihan, setoran, dan notifikasinya ikut tersembunyi; ledger tidak berubah.`} /> : undefined}
+        aksi={user && can(user.peran, "hapus_data") ? <HapusSoftButton entitas="pendaftaran" refId={p.id} nama={p.nomor} setelah="/pendaftaran" rincian={`Saldo ${fmtRp(d.bill?.terbayar ?? 0)}, ${d.transaksi.length} transaksi${klaim.some((k) => k.status === "menunggu_konfirmasi") ? ", dan ada bukti bayar yang masih menunggu konfirmasi (hilang dari antrean selama disembunyikan)" : ""}. Tagihan, setoran, dan notifikasinya ikut tersembunyi; ledger tidak berubah. Pasien dapat mendaftar lagi dan saldo ini tidak ikut terhitung.`} /> : undefined}
       />
 
       <InfoGrid>
         <Info label="No. RM">{p.no_rm}</Info><Info label="No. HP">{p.no_hp}</Info><Info label="Faskes">{p.faskes}</Info>
-        <Info label="Virtual Account">{p.no_va ? `${p.bank_va} ${p.no_va}` : "Belum dipasang"}</Info>
         <Info label="Kamar">{p.kelas_kamar}</Info><Info label="Persalinan">{p.cara_persalinan}</Info><Info label="Tier">{p.tier}</Info>
         <Info label="HPHT">{fmtTgl(p.hpht)}</Info><Info label="Usia kehamilan">{`${d.usia_kehamilan.minggu} mgg ${d.usia_kehamilan.hari} hr`}</Info>
         <Info label="Milestone (28 mgg)">{fmtTgl(p.tanggal_milestone)}</Info><Info label="Perkiraan HPL">{fmtTgl(p.perkiraan_hpl)}</Info>
@@ -66,17 +70,23 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         id={p.id} status={p.status_pendaftaran}
         bisaVerifikasi={bisaVerifikasi} bisaKeuangan={bisaKeuangan}
         tagihanBaru={d.tagihan_baru}
-        tagihanBelumLunas={tagihanBelumLunas}
+        tagihanBaruAlasan={d.tagihan_baru_alasan}
+        tagihanBelumLunas={d.tagihan.filter((t) => t.status !== "lunas").map((t) => ({ id: t.id, nomor: t.nomor, nominal: Number(t.nominal) }))}
         metode={metode}
-        tanggalMaks={tanggalMaks}
+        tanggalMaks={d.hari_ini}
       />
 
+      {lunasSemua && (
+        <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-[13px] text-emerald-900"><b>Lunas 100%.</b> Semua tagihan pendaftaran ini sudah dikonfirmasi.</p>
+      )}
+
       <StatGrid>
-        <Stat label="Total bill" v={d.bill.total} uang />
-        <Stat label="Sudah terbayar" v={d.bill.terbayar} uang />
+        <Stat label="Tarif paket" v={d.bill.total} uang />
+        <Stat label="Terbayar" v={d.bill.terbayar} uang />
         <Stat label="Sisa" v={d.bill.sisa} uang />
-        <Stat label="Cicilan">
-          {d.bill.jumlah_cicilan ? <>{d.bill.cicilan_lunas} dari {d.bill.jumlah_cicilan} lunas <span className="text-[13px] font-normal text-[#666]">· sisa {d.bill.jumlah_cicilan - d.bill.cicilan_lunas}</span></> : "-"}
+        <Stat label="Progres">
+          {Number(p.progres_ke_100)}%{d.bill.jumlah_cicilan ? <span className="text-[13px] font-normal text-[#666]"> · cicilan {d.bill.cicilan_lunas} dari {d.bill.jumlah_cicilan} lunas</span> : null}
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e5e7eb]"><div className="h-full bg-[var(--primary)]" style={{ width: `${Math.min(100, Number(p.progres_ke_100))}%` }} /></div>
         </Stat>
       </StatGrid>
 
@@ -111,32 +121,40 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
 
       <Section id="tagihan" title="Tagihan">
-        <Table head={["No.", "Jenis", "Periode", "Nominal", "Terbit", "Jatuh tempo", "Status", "Ref. transaksi"]} empty={!d.tagihan.length}>
-          {tg.rows.map((t) => (
-            <tr key={t.id}><td>{t.nomor}</td><td>{t.jenis === "dp" ? "DP" : "Bulanan"}</td><td>{t.periode}</td><Uang v={t.nominal} />
-              <td>{fmtTgl(t.terbit_pada)}</td><td>{fmtTgl(t.jatuh_tempo)}</td><td><Badge value={t.status_tampil} /></td><td>{t.ref_transaksi ?? "-"}</td></tr>
-          ))}
+        <Table head={["No.", "Jenis", "Periode", "Nominal", "Jatuh tempo", "Status", "Bukti", "Ref. transaksi", ...(bisaKeuangan ? ["Aksi"] : [])]} empty={!d.tagihan.length}>
+          {tg.rows.map((t) => {
+            const b = buktiTagihan.get(Number(t.id));
+            const terbuka = t.status !== "lunas" && p.status_pendaftaran === "aktif";
+            const ditolak = t.status !== "lunas" && b?.status === "ditolak";
+            return (
+              <tr key={t.id}><td>{t.nomor}</td><td>{t.jenis === "dp" ? "DP" : "Bulanan"}</td><td>{t.periode}</td><Uang v={t.nominal} />
+                <td>{fmtTgl(t.jatuh_tempo)}</td>
+                <td><Badge value={ditolak ? "bukti_ditolak" : t.status_tampil} />{ditolak && b?.alasan && <div className="text-xs text-[#888]">{b.alasan}</div>}</td>
+                <td>{b ? <BuktiViewer info={b} /> : <span className="text-xs text-[#888]">-</span>}</td>
+                <td>{t.ref_transaksi ?? "-"}</td>
+                {bisaKeuangan && (
+                  <td className="w-px whitespace-nowrap"><div className="flex items-center gap-2">
+                    {terbuka && <TandaiLunas tagihan={{ id: Number(t.id), nomor: t.nomor, nominal: Number(t.nominal) }} metode={metode} hariIni={d.hari_ini} bukti={b?.status === "menunggu_konfirmasi" ? b : null} />}
+                    {terbuka && b?.status === "menunggu_konfirmasi" && <TolakBukti klaimId={b.klaimId} nomorTagihan={t.nomor} />}
+                    {terbuka && b?.status !== "menunggu_konfirmasi" && <InputBukti tagihan={{ id: Number(t.id), nomor: t.nomor, nominal: Number(t.nominal) }} hariIni={d.hari_ini} />}
+                  </div></td>
+                )}
+              </tr>
+            );
+          })}
         </Table>
         {pager(tg, "tg", "tagihan")}
       </Section>
 
       {klaim.length > 0 && (
-        <Section id="klaim" title="Laporan transfer pasien (klaim)">
-          <Table head={["No.", "Tagihan", "Nominal", "Tgl transfer", "Bank / pengirim", "Dikirim", "Status", "Bukti", ""]}>
+        <Section id="klaim" title="Riwayat bukti bayar">
+          <Table head={["No.", "Tagihan", "Bukti", "Dikirim", "Status"]}>
             {kl.rows.map((k) => (
               <tr key={k.id}>
-                <td>{k.nomor}</td><td>{k.nomor_tagihan}</td><Uang v={Number(k.nominal_transfer)} /><td>{fmtTgl(k.tanggal_transfer)}</td>
-                <td>{k.bank_asal}<div className="text-xs text-[#888]">{k.nama_pengirim}</div></td><td>{fmtTgl(k.dikirim_pada)}</td>
+                <td>{k.nomor}</td><td>{k.nomor_tagihan}</td>
+                <td><BuktiViewer info={{ klaimId: k.id, nomorTagihan: k.nomor_tagihan, adaBerkas: k.ukuran_berkas != null, sumber: k.sumber, namaPengirim: k.nama_pengirim, tanggalTransfer: k.tanggal_transfer, nominal: Number(k.nominal_transfer), catatan: k.catatan }} /></td>
+                <td className="whitespace-nowrap">{fmtTgl(k.dikirim_pada)}</td>
                 <td><Badge value={k.status} />{k.alasan_penolakan && <div className="text-xs text-[#888]">{k.alasan_penolakan}</div>}</td>
-                <td><a className="text-xs underline" href={`/api/klaim/${k.id}/berkas`} target="_blank" rel="noreferrer">{k.nama_berkas}</a></td>
-                <td>
-                  {bisaKeuangan && k.status === "menunggu_konfirmasi" && p.status_pendaftaran === "aktif" ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <KonfirmasiSetoran id={p.id} tagihan={tagihanBelumLunas} metode={metode} tanggalMaks={tanggalMaks} awal={k.tagihan_id} awalNominal={Number(k.nominal_transfer)} awalTanggal={k.tanggal_transfer} gaya="baris" tombol="Konfirmasi" />
-                      <TolakKlaimButton id={k.id} nomor={k.nomor} />
-                    </div>
-                  ) : null}
-                </td>
               </tr>
             ))}
           </Table>

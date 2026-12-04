@@ -21,7 +21,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const basis = `/pasien/${encodeURIComponent(noRm)}`;
   return (
     <Halaman>
-      <PageHeader title={d.profil.nama} desc={`No. RM ${noRm} · ${d.profil.no_hp} · data dari aplikasi/API (hanya baca)`}
+      <PageHeader title={d.profil.nama} desc={`No. RM ${noRm} · ${d.profil.no_hp ?? "tanpa No. HP"} · data dari aplikasi/API (hanya baca)`}
         aksi={user && can(user.peran, "hapus_data") ? <HapusSoftButton entitas="pasien" refId={noRm} nama={noRm} setelah="/pasien" rincian={d.pendaftaran.length ? `Pasien masih punya ${d.pendaftaran.length} pendaftaran; hapus pendaftarannya dulu.` : "Pasien tidak punya pendaftaran."} /> : undefined} />
       <Section id="pendaftaran" title="Pendaftaran">
         <Table head={["No.", "Faskes", "Kamar · Persalinan", "Status", "Saldo", "Terkirim", "Aksi"]}>

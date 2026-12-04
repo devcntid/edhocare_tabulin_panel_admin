@@ -1,4 +1,4 @@
-import { ApiError, errorResponse } from "@/lib/api";
+import { ApiError, errorResponse, hostDari } from "@/lib/api";
 import { can } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
 import { IMPOR_MAKS_BYTE, imporPendaftaran } from "@/lib/services/impor";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     const origin = req.headers.get("origin");
-    if (origin && new URL(origin).host !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
+    if (origin && hostDari(origin) !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
     const user = await getCurrentUser();
     if (!user) throw new ApiError(401, "BELUM_LOGIN", "Silakan login terlebih dahulu.");
     if (!can(user.peran, "verifikasi")) throw new ApiError(403, "DILARANG", "Anda tidak memiliki akses untuk aksi ini.");
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     const file = form?.get("file");
     if (!(file instanceof File)) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { file: "Pilih file CSV." });
     if (file.size > IMPOR_MAKS_BYTE) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { file: "File terlalu besar (maksimal 1 MB)." });
-    const hasil = await imporPendaftaran(await file.text(), { adminId: user.id, periksa: form?.get("periksa") === "1" });
+    const hasil = await imporPendaftaran(await file.text(), { adminId: user.id, periksa: form?.get("periksa") === "1", versiPersetujuan: String(form?.get("versi_persetujuan") ?? "") });
     return NextResponse.json({ data: hasil });
   } catch (e) {
     return errorResponse(e);

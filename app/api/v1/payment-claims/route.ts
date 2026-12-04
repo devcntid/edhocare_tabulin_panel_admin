@@ -1,5 +1,5 @@
-import { ApiError } from "@/lib/api";
 import { appHandler, halaman, potong } from "@/lib/app-api";
+import { bacaFormBukti } from "@/lib/services/berkas";
 import { ajukanKlaim, daftarKlaim } from "@/lib/services/klaim";
 
 // E-15
@@ -11,8 +11,6 @@ export const GET = appHandler(async (req, pasien) => {
 
 // E-13 (multipart/form-data, optional Idempotency-Key)
 export const POST = appHandler(async (req, pasien) => {
-  const form = await req.formData().catch(() => {
-    throw new ApiError(422, "VALIDASI", "Data tidak valid.", { _: "Body harus multipart/form-data." });
-  });
+  const form = await bacaFormBukti(req);
   return { status: 201, body: await ajukanKlaim(pasien, form, req.headers.get("idempotency-key")?.trim().slice(0, 100) || null) };
 });

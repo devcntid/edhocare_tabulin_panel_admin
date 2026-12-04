@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, toApiError } from "@/lib/api";
+import { withCors } from "@/lib/cors";
 import { pool } from "@/lib/db";
 import { verifikasiTokenPasien } from "@/lib/pasien-token";
 
-export type PasienApp = { no_rm: string; nama: string; no_hp: string };
+export type PasienApp = { no_rm: string; nama: string; no_hp: string | null };
 
 // Contract §4.0 uses English codes for the generic errors; admin handlers keep the Indonesian ones.
 const KODE_APP: Record<string, string> = {
@@ -22,12 +23,17 @@ export function appHandler<C = unknown>(fn: (req: Request, pasien: PasienApp, ct
     try {
       const token = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "")?.[1];
       const noRm = token ? await verifikasiTokenPasien(token) : null;
-      const pasien = noRm ? ((await pool.query("SELECT no_rm, nama, no_hp FROM pasien_aktif WHERE no_rm = $1", [noRm])).rows[0] as PasienApp | undefined) : undefined;
+      const pasien = noRm ? ((await pool.query("SELECT no_rm, nama, no_hp, dihapus_pada FROM pasien WHERE no_rm = $1", [noRm])).rows[0] as (PasienApp & { dihapus_pada: Date | null }) | undefined) : undefined;
+      if (pasien?.dihapus_pada) throw new ApiError(403, "PASIEN_DIHAPUS", "Akun Tabulin Anda sedang dinonaktifkan. Silakan hubungi RS Edelweiss.");
       if (!pasien) throw new ApiError(401, "BELUM_LOGIN", "Sesi tidak valid. Silakan masuk kembali.");
       const r = await fn(req, pasien, ctx);
-      return r.body === undefined ? new NextResponse(null, { status: r.status ?? 204 }) : NextResponse.json(r.body, { status: r.status ?? 200 });
+      const res =
+        r.body === undefined
+          ? new NextResponse(null, { status: r.status ?? 204 })
+          : NextResponse.json(r.body, { status: r.status ?? 200 });
+      return withCors(req, res);
     } catch (e) {
-      return errorApp(e);
+      return withCors(req, errorApp(e));
     }
   };
 }

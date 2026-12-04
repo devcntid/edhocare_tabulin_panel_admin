@@ -42,8 +42,8 @@ Dua gateway, keduanya hanya untuk sandbox. Setoran dari keduanya tetap lewat fun
 | Peran | Akses |
 |---|---|
 | super_admin | semua, kelola pengguna, produk (paket), dan pengaturan aturan |
-| admin_program | setujui/tolak/kedaluwarsa, pendaftaran manual, templat notifikasi |
-| keuangan | pasang VA, terbitkan tagihan + pengingat, koreksi setoran, tandai selesai, metode & instruksi pembayaran |
+| admin_program | setujui/tolak/kedaluwarsa, pendaftaran manual dan impor CSV (pasien baru boleh dibuat petugas; persetujuan dicatat sebagai `admin`), templat notifikasi |
+| keuangan | terbitkan tagihan + pengingat, koreksi setoran, tandai selesai, metode & instruksi pembayaran |
 
 ## Struktur
 - `db/migrations/*.sql` – schema, fungsi transisi status (aturan bisnis di DB), data referensi; `db/migrate.ts` mencatat checksum di `schema_migrations`

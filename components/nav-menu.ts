@@ -1,4 +1,4 @@
-import { Archive, Baby, BedDouble, Bell, Building2, CalendarClock, ClipboardList, CreditCard, FileText, History, LayoutDashboard, Plug, ReceiptText, Settings, Tags, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Archive, Baby, BadgeCheck, FileSignature, Landmark, BedDouble, Bell, Building2, CalendarClock, ClipboardList, CreditCard, FileText, History, LayoutDashboard, Plug, ReceiptText, Settings, Tags, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 
 export type ItemMenu = { href: string; label: string; icon: LucideIcon; aksi?: "kelola_pengguna" | "hapus_data" };
 export const MENU: { title: string; items: ItemMenu[] }[] = [
@@ -15,6 +15,7 @@ export const MENU: { title: string; items: ItemMenu[] }[] = [
   {
     title: "Keuangan",
     items: [
+      { href: "/konfirmasi", label: "Konfirmasi setoran", icon: BadgeCheck },
       { href: "/tagihan", label: "Tagihan", icon: ReceiptText },
       { href: "/jadwal-cicilan", label: "Jadwal cicilan", icon: CalendarClock },
       { href: "/setoran", label: "Setoran", icon: Wallet },
@@ -23,11 +24,13 @@ export const MENU: { title: string; items: ItemMenu[] }[] = [
     ],
   },
   {
-    title: "Data master",
+    title: "Pengaturan",
     items: [
       { href: "/cara-persalinan", label: "Cara persalinan", icon: Baby },
       { href: "/kelas-kamar", label: "Kelas kamar", icon: BedDouble },
       { href: "/tarif-paket", label: "Tarif paket", icon: Tags },
+      { href: "/rekening", label: "Rekening tujuan", icon: Landmark },
+      { href: "/persetujuan", label: "Teks persetujuan", icon: FileSignature },
       { href: "/faskes", label: "Faskes", icon: Building2 },
     ],
   },

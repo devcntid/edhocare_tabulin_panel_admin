@@ -1,11 +1,6 @@
-import { z } from "zod";
-import { handler, idParam, jsonBody, type IdCtx } from "@/lib/api";
-import { vaBawaan } from "@/lib/services/gateway";
-import { panggil } from "@/lib/services/pendaftaran";
+import { ApiError, handler, type IdCtx } from "@/lib/api";
 
-const schema = z.object({ no_va: z.string().trim().optional() });
-
-export const POST = handler<IdCtx>("keuangan", async (req, user, ctx) => {
-  const { no_va } = schema.parse(await jsonBody(req).catch(() => ({})));
-  return panggil("pasang_va", [await idParam(ctx), no_va || (await vaBawaan()), user.id]);
+// Retired (D1): Setujui activates the registration and issues the DP bill; there is no VA step. The DB function pasang_va stays for legacy data.
+export const POST = handler<IdCtx>("keuangan", async () => {
+  throw new ApiError(410, "FITUR_TIDAK_AKTIF", "Pasang VA sudah tidak dipakai. Setujui pendaftaran untuk menerbitkan tagihan DP.");
 });

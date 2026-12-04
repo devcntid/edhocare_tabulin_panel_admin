@@ -67,23 +67,24 @@ describe("manual deposit confirmation (finance)", () => {
     expect(await saldo(pid)).toBe(0);
   });
 
-  it("refuses today's date (H+1), an under-payment and another registration's bill, without changing the balance", async () => {
-    expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: hariIni, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "TANGGAL_TIDAK_VALID" });
+  it("refuses a future date (D2: today or earlier), an under-payment and another registration's bill, without changing the balance", async () => {
+    const besok = (await import("@/lib/services/tabungan")).addDays(hariIni, 1);
+    expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: besok, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "TANGGAL_TIDAK_VALID" });
     expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal - 1, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "NOMINAL_KURANG" });
     expect(await galat(svc.konfirmasiSetoranManual(pidLain, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ status: 404 });
     expect(await saldo(pid)).toBe(0);
   });
 
   it("rejects a proof of the wrong type or with a renamed extension", async () => {
-    const klaim = await import("@/lib/services/klaim");
-    expect(await galat(klaim.bacaBerkasBukti(new File(["x"], "a.txt", { type: "text/plain" })))).toMatchObject({ status: 415 });
-    expect(await galat(klaim.bacaBerkasBukti(new File(["bukan png"], "a.png", { type: "image/png" })))).toMatchObject({ status: 415 });
+    const berkas = await import("@/lib/services/berkas");
+    expect(await galat(berkas.periksaBerkas(new File(["x"], "a.txt", { type: "text/plain" })))).toMatchObject({ status: 415 });
+    expect(await galat(berkas.periksaBerkas(new File(["bukan png"], "a.png", { type: "image/png" })))).toMatchObject({ status: 415 });
   });
 
-  it("confirms a transfer: balance up, bill paid, ledger row by the admin, notification and audit; also while a gateway payment waits, which is then closed, and keeps the proof", async () => {
+  it("confirms a transfer dated today (D2): balance up, bill paid, ledger row by the admin, notification and audit; also while a gateway payment waits, which is then closed, and keeps the proof", async () => {
     await db.query("INSERT INTO pembayaran_gateway (order_id, pendaftaran_id, tagihan_id, nominal, bank, nomor_va) VALUES ('ORD-MANUAL-1',$1,$2,$3,'bca','111')", [pid, tagihan.id, tagihan.nominal]);
-    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
-    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin, { nama: "bukti.png", tipe: "image/png", isi: png });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: hariIni, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin, { nama: "bukti.png", tipe: "image/png", isi: png });
     expect((await db.query("SELECT status FROM pembayaran_gateway WHERE order_id = 'ORD-MANUAL-1'")).rows[0].status).toBe("kedaluwarsa");
     expect(await (await import("@/lib/services/klaim")).berkasSetoran(Number(t.id))).toMatchObject({ nama: "bukti.png", tipe: "image/png", isi: png });
     expect(t.jenis).toBe("DP");
@@ -91,7 +92,7 @@ describe("manual deposit confirmation (finance)", () => {
     expect([Number(t.tagihan_id), Number(t.dikonfirmasi_oleh)]).toEqual([tagihan.id, admin]);
     expect(await saldo(pid)).toBe(tagihan.nominal);
     expect((await db.query("SELECT status, ref_transaksi FROM tagihan WHERE id = $1", [tagihan.id])).rows[0]).toMatchObject({ status: "lunas", ref_transaksi: t.nomor });
-    expect((await db.query("SELECT count(*)::int AS n FROM notifikasi WHERE pendaftaran_id = $1 AND templat_kode = 'pembayaran_terkonfirmasi'", [pid])).rows[0].n).toBe(1);
+    expect((await db.query("SELECT count(*)::int AS n FROM notifikasi WHERE pendaftaran_id = $1 AND templat_kode = 'tagihan_lunas' AND tujuan_ref = $2", [pid, tagihan.nomor])).rows[0].n).toBe(1);
     expect((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE aksi = 'konfirmasi_setoran' AND entitas_id = $1", [t.id])).rows[0].n).toBe(1);
   });
 

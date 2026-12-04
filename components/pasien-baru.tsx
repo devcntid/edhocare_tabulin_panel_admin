@@ -26,8 +26,8 @@ export function PasienBaru() {
         <input className={input} required maxLength={80} value={v.nama} onChange={(e) => setV({ ...v, nama: e.target.value })} />
         {galat("nama")}
       </Field>
-      <Field label="No. HP" hint="10 sampai 13 digit angka, contoh 081234567890.">
-        <input className={input} required inputMode="numeric" pattern="[0-9]{10,13}" value={v.no_hp} onChange={(e) => setV({ ...v, no_hp: e.target.value.replace(/\D/g, "") })} />
+      <Field label="No. HP (opsional)" hint="10 sampai 13 digit angka, contoh 081234567890. Boleh dikosongkan; bisa diisi saat pendaftaran.">
+        <input className={input} inputMode="tel" maxLength={30} value={v.no_hp} onChange={(e) => setV({ ...v, no_hp: e.target.value })} />
         {galat("no_hp")}
       </Field>
     </FormDialog>

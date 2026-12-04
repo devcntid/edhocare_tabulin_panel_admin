@@ -95,3 +95,10 @@ export async function daftarTerhapus() {
   ]);
   return { pendaftaran: pendaftaran.rows, pasien: pasien.rows };
 }
+
+/** Number of hidden registrations or patients, for the "Data terhapus" shortcut on the list pages. */
+export async function jumlahTerhapus(entitas: "pendaftaran" | "pasien"): Promise<number> {
+  const tabel = entitas === "pasien" ? "pasien" : "pendaftaran";
+  const r = await pool.query(`SELECT count(*)::int AS n FROM ${tabel} WHERE dihapus_pada IS NOT NULL`);
+  return r.rows[0].n;
+}

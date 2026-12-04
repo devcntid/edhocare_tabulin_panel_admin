@@ -6,12 +6,14 @@ import { Halaman, KartuPanel, PageHeader, Section } from "@/components/page";
 import { KartuRingkas, KartuTugas, Stat, StatGrid } from "@/components/stat";
 import { Table, Uang } from "@/components/table";
 import { fmtTgl } from "@/lib/format";
+import { ukuranPenyimpanan } from "@/lib/services/berkas";
 import { dasbor } from "@/lib/services/laporan";
 
 const tautan = "font-semibold text-[var(--primary)] hover:underline";
 
 export default async function Dasbor() {
-  const d = await dasbor();
+  const [d, simpan] = await Promise.all([dasbor(), ukuranPenyimpanan()]);
+  const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
   const aktif = d.perStatus.aktif ?? 0;
   const persenTarget = aktif ? Math.round((d.kondisi.tercapai / aktif) * 100) : 0;
   const nol = (n: number, chip: string, nada: "amber" | "sky" | "rose" | "violet", tanpa: string) => ({ chip: n > 0 ? chip : tanpa, nada: n > 0 ? nada : ("green" as const) });
@@ -22,7 +24,7 @@ export default async function Dasbor() {
       <Section title="Pekerjaan yang perlu ditindaklanjuti">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KartuTugas label="Menunggu verifikasi" v={d.perStatus.menunggu_verifikasi ?? 0} ikon={UserPlus} href="/pendaftaran?status=menunggu_verifikasi" {...nol(d.perStatus.menunggu_verifikasi ?? 0, "Perlu tindakan", "amber", "Tidak ada")} />
-          <KartuTugas label="Menunggu pemasangan VA" v={d.perStatus.va_disiapkan ?? 0} ikon={CreditCard} href="/pendaftaran?status=va_disiapkan" {...nol(d.perStatus.va_disiapkan ?? 0, "Dalam proses", "sky", "Tidak ada")} />
+          <KartuTugas label="Bukti menunggu konfirmasi" v={d.buktiMenunggu} ikon={CreditCard} href="/konfirmasi" {...nol(d.buktiMenunggu, "Perlu dicek", "sky", "Tidak ada")} />
           <KartuTugas label="Tagihan jatuh tempo" v={d.lewatTempo} ikon={CalendarClock} href="/tagihan?status=lewat_jatuh_tempo" {...nol(d.lewatTempo, "Perlu tindakan", "rose", "Aman")} />
           <KartuTugas label="Perlu ditinjau" v={d.tertinggal.length} ikon={Bell} {...nol(d.tertinggal.length, "Peserta tertinggal", "violet", "Tidak ada")} />
         </div>
@@ -36,6 +38,10 @@ export default async function Dasbor() {
           <KartuRingkas label="Piutang belum dibayar" v={d.ringkas.piutang} uang ikon={FileText} href="/tagihan?status=belum_dibayar" catatan="Tagihan peserta aktif" />
         </div>
       </Section>
+
+      <p className="text-xs text-[#5b6b78]">
+        Penyimpanan bukti bayar: <b>{mb(simpan.berkas_bukti_bytes)}</b> dari batas {mb(simpan.batas_pindah_bytes)} sebelum berkas dipindah ke object storage ({simpan.jumlah_berkas} berkas).
+      </p>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">

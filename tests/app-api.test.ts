@@ -82,9 +82,9 @@ describe("active enrollment: bills, ledger, notifications (E-05 to E-12)", () =>
   });
 
   it("returns balance, status and the next bill", async () => {
-    expect(await svc.pendaftaranSaya(p)).toMatchObject({
-      status_pendaftaran: "aktif", no_va: "8800000000000003", saldo: 3_000_000, progres_ke_50: 40, status_tabungan: "sesuai_jalur",
-    });
+    const saya = await svc.pendaftaranSaya(p);
+    expect(saya).toMatchObject({ status_pendaftaran: "aktif", saldo: 3_000_000, progres_ke_50: 40, status_tabungan: "sesuai_jalur" });
+    expect(saya).not.toHaveProperty("no_va"); // VA fields are not part of the patient contract any more
   });
 
   it("lists bills with a cursor and filters by group", async () => {
@@ -147,7 +147,9 @@ describe("catalog (E-01, E-02, E-03)", () => {
     expect((await svc.paketKatalog("CJR")).paket.every((p) => p.kode_faskes === "CJR")).toBe(true);
     expect(k.cara_persalinan.map((c) => c.kode_cara_persalinan)).toContain("caesar_eracs");
     const pr = await svc.program();
-    expect(pr.kanal_pembayaran[0]).toMatchObject({ kode_kanal: "bca_va", langkah_kanal: [expect.any(String)] });
+    // MVP (0022): VA and gateway methods are off; transfer and cash stay. Without a rekening the transfer method is left out of metode_pembayaran.
+    expect(pr.kanal_pembayaran.map((k) => k.kode_kanal).sort()).toEqual(["transfer_bank_manual", "tunai"]);
+    expect(pr.metode_pembayaran).toEqual([expect.objectContaining({ kode: "tunai", jenis: "tunai", nominal: null, detail: [], bukti: null })]);
     expect(pr.konfigurasi).toMatchObject({ persen_dp: 20, persen_target: 50, minggu_milestone: 28, setoran_min_terendah: 1_000_000 });
   });
   it("simulates server-side and validates the choice", async () => {

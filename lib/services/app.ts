@@ -6,7 +6,10 @@ import { pool } from "@/lib/db";
 import { KONFIGURASI_TETAP, PROGRAM } from "@/lib/program";
 import { klaimTagihan } from "@/lib/services/klaim";
 import { paketUntuk, tarifPaket } from "@/lib/services/master";
+import { persetujuanAktif } from "@/lib/services/persetujuan";
+import { bangunMetode, kanalAktif, pembayaranUntuk, type TagihanBayar } from "@/lib/services/pembayaran";
 import { cekHpht, detail, konfig, today } from "@/lib/services/pendaftaran";
+import { HP_VALID, normalisasiHp } from "@/lib/telepon";
 import { hitungPaket, simulasi } from "@/lib/services/tabungan";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -21,16 +24,24 @@ const wajib = (msg = "Field ini wajib diisi.") => z.string(msg).trim().min(1, ms
 
 // ---------- E-01 program ----------
 export async function program() {
-  const [cfg, kanal, min] = await Promise.all([
+  const [cfg, kanal, min, aktif, setuju] = await Promise.all([
     konfig(),
     pool.query(
       `SELECT k.kode, k.nama, coalesce(array_agg(i.isi ORDER BY i.urutan, i.id) FILTER (WHERE i.id IS NOT NULL), '{}') AS langkah
        FROM kanal_pembayaran k LEFT JOIN instruksi_pembayaran i ON i.kanal_id = k.id AND i.aktif WHERE k.aktif GROUP BY k.id ORDER BY k.urutan, k.id`),
     pool.query("SELECT min(setoran_min_bulanan) AS m FROM opsi_kelas_kamar WHERE aktif"),
+    kanalAktif(),
+    persetujuanAktif(),
   ]);
   return {
     ...PROGRAM,
+    // Consent comes from teks_persetujuan (editable in the panel); paragraf_persetujuan is what the app renders.
+    teks_persetujuan: setuju.paragraf.join("\n\n"),
+    paragraf_persetujuan: setuju.paragraf,
+    versi_persetujuan: setuju.versi,
     kanal_pembayaran: kanal.rows.map((k) => ({ kode_kanal: k.kode, nama_kanal: k.nama, langkah_kanal: k.langkah })),
+    // Same shape as pembayaran.metode[] on a bill, for the Instruksi screen when there is no active bill (nominal null, no bill number).
+    metode_pembayaran: bangunMetode(aktif, null),
     konfigurasi: {
       persen_dp: cfg.dpPersen, persen_target: cfg.targetPersen, minggu_milestone: cfg.milestoneMinggu,
       setoran_min_terendah: min.rows[0].m, batas_hpht_maks_hari: cfg.batasUsia, fitur_klaim_aktif: cfg.klaimAktif, ...KONFIGURASI_TETAP,
@@ -150,7 +161,8 @@ const intiPendaftaran = (p: Baris) => ({
 
 // ---------- E-04 enrollments ----------
 const daftarSchema = pilihanSchema.extend({
-  no_hp: z.string("Field ini wajib diisi.").regex(/^[0-9]{10,13}$/, "Nomor HP harus 10 sampai 13 digit angka."),
+  // Normalised first (shared rules in lib/telepon.ts), then validated.
+  no_hp: z.string("Field ini wajib diisi.").transform(normalisasiHp).pipe(z.string().regex(HP_VALID, "Nomor HP harus 10 sampai 13 digit angka.")),
   persetujuan_disetujui: z.literal(true, "Persetujuan wajib dicentang."),
   versi_persetujuan: wajib(),
   jenis_rencana: z.enum(["minimum", "disarankan"], "Pilih rencana setoran.").default("minimum"),
@@ -162,7 +174,7 @@ export async function daftarApp(pasien: PasienApp, raw: unknown, kunci: string |
     const ada = (await pool.query(`${SELECT_PENDAFTARAN} WHERE p.id = (SELECT pendaftaran_id FROM kunci_idempotensi WHERE no_rm = $1 AND kunci = $2)`, [pasien.no_rm, kunci])).rows[0] as Baris | undefined;
     if (ada) return intiPendaftaran(ada);
   }
-  if (b.versi_persetujuan !== PROGRAM.versi_persetujuan) throw new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang dan setujui kembali.");
+  if (b.versi_persetujuan !== (await persetujuanAktif()).versi) throw new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang dan setujui kembali.");
   const [s, cfg, hariIni] = await Promise.all([pilih(b), konfig(), today()]);
   cekHpht(b.hpht, hariIni, cfg.batasUsia);
   const n = hitungPaket(s.tarif_total, b.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu);
@@ -170,10 +182,18 @@ export async function daftarApp(pasien: PasienApp, raw: unknown, kunci: string |
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
+    // Re-check the consent version inside the transaction. SHARE mode conflicts with the EXCLUSIVE lock persetujuan.ts takes on save: a save that
+    // already committed is seen by the SELECT below, and no save can commit until this transaction ends, so the recorded version is the active
+    // one at commit time. (A save in progress makes this wait.)
+    await c.query("LOCK TABLE teks_persetujuan IN SHARE MODE");
+    const aktif = (await c.query("SELECT versi FROM teks_persetujuan ORDER BY id DESC LIMIT 1")).rows[0]?.versi;
+    if (b.versi_persetujuan !== aktif) throw new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang dan setujui kembali.");
+    // Fill-if-null: the stored patient phone wins, and the registration gets the same number.
+    const noHp = (await c.query("UPDATE pasien SET no_hp = coalesce(no_hp, $2) WHERE no_rm = $1 RETURNING no_hp", [pasien.no_rm, b.no_hp])).rows[0]?.no_hp ?? b.no_hp;
     const { rows } = await c.query(
-      `INSERT INTO pendaftaran (nama, no_rm, no_hp, faskes_id, paket_id, hpht, tanggal_milestone, perkiraan_hpl, jenis_rencana, persetujuan_versi, tarif_total, dp, target_50, setoran_min_bulanan)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
-      [pasien.nama, pasien.no_rm, b.no_hp, s.faskes.id, paket.id, b.hpht, n.tanggal_milestone, n.perkiraan_hpl, b.jenis_rencana, b.versi_persetujuan, s.tarif_total, n.dp, n.target_50, paket.setoran_min_bulanan],
+      `INSERT INTO pendaftaran (nama, no_rm, no_hp, faskes_id, paket_id, hpht, tanggal_milestone, perkiraan_hpl, jenis_rencana, persetujuan_versi, persetujuan_sumber, tarif_total, dp, target_50, setoran_min_bulanan)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'app',$11,$12,$13,$14) RETURNING id`,
+      [pasien.nama, pasien.no_rm, noHp, s.faskes.id, paket.id, b.hpht, n.tanggal_milestone, n.perkiraan_hpl, b.jenis_rencana, b.versi_persetujuan, s.tarif_total, n.dp, n.target_50, paket.setoran_min_bulanan],
     );
     if (kunci) await c.query("INSERT INTO kunci_idempotensi (no_rm, kunci, pendaftaran_id) VALUES ($1,$2,$3)", [pasien.no_rm, kunci, rows[0].id]);
     await c.query("SELECT catat_audit(NULL,'buat','pendaftaran',$1,NULL,$2)", [rows[0].id, JSON.stringify({ sumber: "aplikasi", no_rm: pasien.no_rm })]);
@@ -182,7 +202,14 @@ export async function daftarApp(pasien: PasienApp, raw: unknown, kunci: string |
     return intiPendaftaran(dibuat);
   } catch (e) {
     await c.query("ROLLBACK");
-    if ((e as { constraint?: string }).constraint === "pendaftaran_satu_aktif") throw new ApiError(409, "PENDAFTARAN_SUDAH_ADA", "Anda sudah memiliki pendaftaran Tabulin yang berjalan.");
+    if ((e as { constraint?: string }).constraint === "pendaftaran_satu_aktif") {
+      // A concurrent retry with the same key lost the race to the first request: answer with the registration it created.
+      if (kunci) {
+        const ada = (await pool.query(`${SELECT_PENDAFTARAN} WHERE p.id = (SELECT pendaftaran_id FROM kunci_idempotensi WHERE no_rm = $1 AND kunci = $2)`, [pasien.no_rm, kunci])).rows[0] as Baris | undefined;
+        if (ada) return intiPendaftaran(ada);
+      }
+      throw new ApiError(409, "PENDAFTARAN_SUDAH_ADA", "Anda sudah memiliki pendaftaran Tabulin yang berjalan.");
+    }
     throw e;
   } finally {
     c.release();
@@ -202,6 +229,14 @@ export const tagihanDto = (g: TagihanRow) => ({
   tanggal_terbit: g.terbit_pada, tanggal_jatuh_tempo: g.jatuh_tempo, status_tagihan: g.status_tampil, id_transaksi: g.ref_transaksi,
 });
 
+/** Adds the `pembayaran` block (plan §3) to each bill DTO. Rows carry the registration's status and VA columns. */
+async function denganPembayaran(rows: (TagihanRow & TagihanBayar)[]) {
+  const bayar = await pembayaranUntuk(rows.map((g) => ({ ...g, id: Number(g.id) })));
+  return rows.map((g) => ({ ...tagihanDto(g), pembayaran: bayar.get(Number(g.id))! }));
+}
+
+const KOLOM_TAGIHAN = "g.*, p.status_pendaftaran, p.no_va, p.nama_va, p.bank_va";
+
 export async function pendaftaranSaya(pasien: PasienApp) {
   const p = (await pool.query(`${SELECT_PENDAFTARAN} WHERE p.no_rm = $1 ORDER BY p.id DESC LIMIT 1`, [pasien.no_rm])).rows[0] as Baris | undefined;
   const unread = await belumDibaca(pasien.no_rm);
@@ -217,13 +252,12 @@ export async function pendaftaranSaya(pasien: PasienApp) {
   return {
     ...hasil,
     usia_kehamilan_minggu: d.usia_kehamilan.minggu, usia_kehamilan_hari: d.usia_kehamilan.hari,
-    bank_va: p.bank_va, no_va: p.no_va, nama_pemilik_va: p.nama_va,
     saldo: d.pendaftaran.saldo, saldo_diperbarui_pada: d.transaksi[0]?.tanggal_konfirmasi ?? null,
     sisa_ke_target_50: d.pendaftaran.sisa_ke_target_50, progres_ke_50: Number(d.pendaftaran.progres_ke_50), progres_ke_100: Number(d.pendaftaran.progres_ke_100),
     status_tabungan: d.status?.badge ?? null,
     proyeksi_saldo_milestone: d.status?.proyeksi_saldo_milestone ?? null, proyeksi_kekurangan_milestone: d.status?.proyeksi_kekurangan_milestone ?? null,
     rencana_kumulatif: d.status?.rencana_kumulatif ?? null, selisih_rencana: d.status?.selisih_rencana ?? null,
-    tagihan_aktif: aktif ? tagihanDto(aktif) : null,
+    tagihan_aktif: aktif ? (await denganPembayaran([{ ...aktif, status_pendaftaran: p.status_pendaftaran, no_va: p.no_va, nama_va: p.nama_va, bank_va: p.bank_va }]))[0] : null,
     // DFT-38/39: shown on the "Tabungan selesai" screen (U-12).
     total_setoran: p.status_pendaftaran === "selesai" ? (p.total_setoran == null ? null : Number(p.total_setoran)) : null,
     selesai_pada: p.status_pendaftaran === "selesai" ? p.selesai_pada : null,
@@ -236,18 +270,18 @@ const kelompokSchema = z.object({ kelompok: z.enum(["aktif", "riwayat", "semua"]
 export async function tagihanList(pasien: PasienApp, url: URL, h: Halaman) {
   const { kelompok } = kelompokSchema.parse(Object.fromEntries(url.searchParams));
   const { rows } = await pool.query(
-    `SELECT g.* FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
+    `SELECT ${KOLOM_TAGIHAN} FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
      WHERE p.no_rm = $1 AND ($2 = 'semua' OR ($2 = 'aktif' AND g.status = 'belum_dibayar') OR ($2 = 'riwayat' AND g.status = 'lunas'))
      ORDER BY g.jatuh_tempo DESC, g.id DESC LIMIT $3 OFFSET $4`,
     [pasien.no_rm, kelompok, h.limit + 1, h.offset],
   );
-  return rows.map(tagihanDto);
+  return denganPembayaran(rows);
 }
 
 export async function tagihanDetail(pasien: PasienApp, nomor: string) {
-  const g = (await pool.query("SELECT g.* FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2", [pasien.no_rm, nomor])).rows[0];
+  const g = (await pool.query(`SELECT ${KOLOM_TAGIHAN} FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id WHERE p.no_rm = $1 AND g.nomor = $2`, [pasien.no_rm, nomor])).rows[0];
   if (!g) throw new ApiError(404, "TIDAK_DITEMUKAN", "Data tidak ditemukan.");
-  return { ...tagihanDto(g), klaim: await klaimTagihan(pasien.no_rm, nomor) };
+  return { ...(await denganPembayaran([g]))[0], klaim: await klaimTagihan(pasien.no_rm, nomor) };
 }
 
 // ---------- E-08 ledger ----------

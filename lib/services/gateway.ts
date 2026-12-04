@@ -12,6 +12,9 @@ import { BANK_DIDUKUNG, PANJANG_VA_KUSTOM, ambilStatusTransaksi, buatChargeVa, p
 // `kanal` (the method code, e.g. "ovo") picks the Faspay route; without it the Midtrans VA flow runs as before.
 const checkoutSchema = z.object({ bank: z.enum(BANK_DIDUKUNG, "Bank tidak didukung.").default("bca"), kanal: z.string().trim().min(1).max(60).optional() });
 
+/** MVP (exec plan tabulin-mvp-bayar-transfer-tunai): gateway checkout and `/api/integrasi/setoran` are off unless TABULIN_GATEWAY_AKTIF=1. Webhooks stay open so late callbacks still settle. */
+export const gatewayAktif = () => process.env.TABULIN_GATEWAY_AKTIF === "1";
+
 /** Default VA for a new registration: the Midtrans merchant prefix + a sequence number, or null (the database then makes its own). */
 export async function vaBawaan(): Promise<string | null> {
   const prefix = prefixVa();

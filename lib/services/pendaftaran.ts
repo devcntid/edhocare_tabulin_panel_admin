@@ -3,8 +3,11 @@ import { z } from "zod";
 import { pool } from "@/lib/db";
 import { PAGE_SIZE, PER_HALAMAN, perValid } from "@/lib/paging";
 import { ApiError } from "@/lib/api";
+import { HP_VALID, normalisasiHp } from "@/lib/telepon";
+import { fmtTgl } from "@/lib/format";
 import { daftarMaster, daftarTarifPaket, paketUntuk, tarifPaket } from "@/lib/services/master";
-import { badgeInfo, daysBetween, hitungPaket, nominalTagihan, periodeDefault, periodsAfter, type PaketInfo, type Rencana, type TagihanLite } from "@/lib/services/tabungan";
+import { persetujuanAktif } from "@/lib/services/persetujuan";
+import { badgeInfo, daysBetween, hitungPaket, nominalTagihan, periodeDefault, type PaketInfo, type Rencana, type TagihanLite } from "@/lib/services/tabungan";
 
 export const STATUS = ["menunggu_verifikasi", "va_disiapkan", "aktif", "selesai", "ditolak", "kedaluwarsa"] as const;
 export { PAGE_SIZE, PER_HALAMAN, perValid };
@@ -58,6 +61,7 @@ export type JadwalBaris = {
 };
 export type Bill = { pendaftaran_id: number; total: number; terbayar: number; sisa: number; jumlah_cicilan: number | null; cicilan_lunas: number };
 
+// jumlah_cicilan / v_jadwal_cicilan below are LEGACY (fixed installments are no longer created). Kept for old rows; do not extend.
 export async function detail(id: number) {
   const { rows } = await pool.query(
     `SELECT v.*, pd.jumlah_cicilan, f.nama AS faskes, k.kelas_kamar, k.cara_persalinan, k.tier
@@ -91,12 +95,18 @@ export async function detail(id: number) {
     : p.jumlah_cicilan ? (berikut ? { periode: berikut.periode, nominal: berikut.nominal } : null)
     : lite.some((t) => t.periode === periodeBaru) ? null
     : { periode: periodeBaru, nominal: nominalTagihan(paket, p.jenis_rencana as Rencana, periodeBaru, p.saldo, lite, cfg.hari) };
+  // Why "Terbitkan tagihan" is unavailable (shown disabled instead of hidden): the period is taken, or the schedule is complete.
+  const dibuka = `${periodeBaru}-${String(cfg.hari + 1).padStart(2, "0")}`;
+  const tagihanBaruAlasan = p.status_pendaftaran !== "aktif" || tagihanBaru ? null
+    : p.jumlah_cicilan ? "Semua termin cicilan sudah diterbitkan."
+    : `Tagihan periode ${periodeBaru} sudah terbit. Tagihan berikutnya dapat diterbitkan mulai ${fmtTgl(dibuka)}.`;
   return {
     pendaftaran: p, tagihan: tagihan.rows, transaksi: transaksi.rows, notifikasi: notifikasi.rows, audit: audit.rows,
     status, usia_kehamilan: { minggu: Math.floor(usiaHari / 7), hari: usiaHari % 7 },
     jadwal: jadwal.rows as JadwalBaris[],
     bill: bill.rows[0] as Bill,
     tagihan_baru: tagihanBaru,
+    tagihan_baru_alasan: tagihanBaruAlasan,
     hari_ini: hariIni,
   };
 }
@@ -106,40 +116,56 @@ export function cekHpht(hpht: string, hariIni: string, batasUsia: number) {
   if (daysBetween(hpht, hariIni) > batasUsia) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { hpht: "HPHT lebih dari 42 minggu yang lalu. Periksa kembali tanggalnya." });
 }
 
+const RENCANA = ["minimum", "disarankan"] as const;
+
+/** Digits only, +62/62 and a bare leading 8 become a leading 0 (same form the app sends). */
+export { normalisasiHp as normalHp };
+
 export const buatSchema = z.object({
-  no_rm: z.string().trim().min(1, "Pilih pasien.").max(30),
+  no_rm: z.string().trim().min(1, "No. RM wajib diisi.").max(30),
+  nama: z.string().trim().max(80, "Nama paling banyak 80 karakter.").optional(),
+  no_hp: z.string().trim().max(30).optional(),
   faskes_id: z.coerce.number().int().positive("Field ini wajib diisi."),
   cara_persalinan: z.string().trim().min(1, "Pilih cara persalinan."),
   kelas_kamar: z.string().trim().min(1, "Pilih kelas kamar."),
-  jumlah_cicilan: z.coerce.number().int("Harus bilangan bulat.").min(1, "Minimal 1 kali.").max(24, "Maksimal 24 kali."),
+  jenis_rencana: z.enum(RENCANA, "Pilih rencana setoran."),
   hpht: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Field ini wajib diisi."),
+  persetujuan_disetujui: z.literal(true, "Persetujuan wajib dicentang."),
+  versi_persetujuan: z.string("Versi persetujuan wajib diisi.").trim().min(1, "Versi persetujuan wajib diisi."),
 });
+
+const gagalField = (f: Record<string, string>) => new ApiError(422, "VALIDASI", "Data tidak valid.", f);
+const KONFLIK_VERSI = () => new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang halaman dan konfirmasi ulang.");
 
 /** Everything `buat` checks and computes before the INSERT. Shared with the CSV import, which validates a whole file before writing any row. */
 export async function siapkan(input: z.infer<typeof buatSchema>) {
   const cfg = await konfig();
   const hariIni = await today();
+  if (input.versi_persetujuan !== (await persetujuanAktif()).versi) throw KONFLIK_VERSI();
   cekHpht(input.hpht, hariIni, cfg.batasUsia);
-  const pasien = (await pool.query("SELECT nama, no_hp FROM pasien_aktif WHERE no_rm = $1", [input.no_rm])).rows[0] as { nama: string; no_hp: string } | undefined;
-  if (!pasien) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { no_rm: "Pasien tidak ditemukan di data pasien." });
+  const ada = (await pool.query("SELECT nama, no_hp, dihapus_pada FROM pasien WHERE no_rm = $1", [input.no_rm])).rows[0] as { nama: string; no_hp: string | null; dihapus_pada: Date | null } | undefined;
+  if (ada?.dihapus_pada) throw new ApiError(409, "PASIEN_DIHAPUS", "Pasien ini dinonaktifkan. Pulihkan dari Data terhapus terlebih dahulu.", { no_rm: "Pasien dinonaktifkan." });
+  const nama = ada ? ada.nama : (input.nama ?? "");
+  if (!nama) throw gagalField({ nama: "Nama pasien wajib diisi." });
+  // A stored phone is never overwritten; only a patient without one takes the typed number.
+  let noHp = ada?.no_hp ?? null;
+  const simpanHp = !noHp;
+  if (!noHp) {
+    noHp = normalisasiHp(input.no_hp ?? "");
+    if (!HP_VALID.test(noHp)) throw gagalField({ no_hp: "Nomor HP harus 10 sampai 13 digit angka." });
+  }
+  const pasien = { nama, no_hp: noHp, baru: !ada, simpanHp };
   const [cara, kelas] = await Promise.all([
     pool.query("SELECT 1 FROM opsi_cara_persalinan WHERE nama = $1 AND aktif", [input.cara_persalinan]),
     pool.query("SELECT 1 FROM opsi_kelas_kamar WHERE nama = $1 AND aktif", [input.kelas_kamar]),
   ]);
-  if (!cara.rowCount) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { cara_persalinan: "Cara persalinan tidak tersedia." });
-  if (!kelas.rowCount) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { kelas_kamar: "Kelas kamar tidak tersedia." });
+  if (!cara.rowCount) throw gagalField({ cara_persalinan: "Cara persalinan tidak tersedia." });
+  if (!kelas.rowCount) throw gagalField({ kelas_kamar: "Kelas kamar tidak tersedia." });
   const total = await tarifPaket(input.faskes_id, input.cara_persalinan, input.kelas_kamar);
-  if (total == null) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { faskes_id: "Harga belum diatur untuk faskes ini." });
+  if (total == null) throw gagalField({ faskes_id: "Harga belum diatur untuk faskes ini." });
   const paket = (await paketUntuk(input.cara_persalinan, input.kelas_kamar))!;
   const pk = { tarif_total: total, setoran_min_bulanan: Number(paket.setoran_min_bulanan) };
   const n = hitungPaket(Number(pk.tarif_total), input.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu);
-  const sisa = Number(pk.tarif_total) - n.dp;
-  const bulan = periodsAfter(hariIni, n.perkiraan_hpl, cfg.hari).length;
-  if (input.jumlah_cicilan > bulan) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { jumlah_cicilan: `Maksimal ${bulan} kali agar lunas sebelum perkiraan HPL.` });
-  const per = Math.floor(sisa / input.jumlah_cicilan / 1000) * 1000;
-  if (per < Number(pk.setoran_min_bulanan)) {
-    throw new ApiError(422, "VALIDASI", "Data tidak valid.", { jumlah_cicilan: `Cicilan Rp${new Intl.NumberFormat("id-ID").format(per)} di bawah setoran minimum paket Rp${new Intl.NumberFormat("id-ID").format(Number(pk.setoran_min_bulanan))}. Kurangi jumlah cicilan.` });
-  }
   return { input, pasien, paketId: paket.id as number, pk, n };
 }
 
@@ -151,13 +177,37 @@ export async function sisip(c: PoolClient, p: Siap, adminId: number) {
   try {
     // savepoint: a failed INSERT must not abort the caller's whole transaction before it can report which row failed
     await c.query("SAVEPOINT sisip_pendaftaran");
+    // Consent version is re-checked inside the transaction. SHARE mode conflicts with the EXCLUSIVE lock persetujuan.ts takes on save: a save
+    // that already committed is seen by the SELECT below, and no save can commit until this transaction ends, so the recorded version is the
+    // active one at commit time. (A save in progress makes this wait. Inserts into teks_persetujuan only happen in that save path.)
+    await c.query("LOCK TABLE teks_persetujuan IN SHARE MODE");
+    const aktif = (await c.query("SELECT versi FROM teks_persetujuan ORDER BY id DESC LIMIT 1")).rows[0]?.versi;
+    if (input.versi_persetujuan !== aktif) throw KONFLIK_VERSI();
+    // Name and phone written to the registration are the stored patient's, so the registration and pasien never differ.
+    let nama = pasien.nama;
+    let noHp = pasien.no_hp;
+    if (pasien.baru) {
+      const baru = await c.query("INSERT INTO pasien (no_rm, nama, no_hp) VALUES ($1,$2,$3) ON CONFLICT (no_rm) DO NOTHING RETURNING no_rm", [input.no_rm, pasien.nama, pasien.no_hp]);
+      if (baru.rowCount) await c.query("SELECT catat_audit($1,'buat','pasien',NULL,NULL,$2)", [adminId, JSON.stringify({ no_rm: input.no_rm, nama: pasien.nama, sumber: "admin" })]);
+      else {
+        // Created in parallel (an app login): use what is stored, never the typed name, and refuse a deactivated patient.
+        const ada = (await c.query("SELECT nama, no_hp, dihapus_pada FROM pasien WHERE no_rm = $1", [input.no_rm])).rows[0] as { nama: string; no_hp: string | null; dihapus_pada: Date | null };
+        if (ada.dihapus_pada) throw new ApiError(409, "PASIEN_DIHAPUS", "Pasien ini dinonaktifkan. Pulihkan dari Data terhapus terlebih dahulu.", { no_rm: "Pasien dinonaktifkan." });
+        nama = ada.nama;
+        if (ada.no_hp) noHp = ada.no_hp;
+        else await c.query("UPDATE pasien SET no_hp = $2 WHERE no_rm = $1 AND no_hp IS NULL", [input.no_rm, noHp]);
+      }
+    } else if (pasien.simpanHp) {
+      noHp = (await c.query("UPDATE pasien SET no_hp = coalesce(no_hp, $2) WHERE no_rm = $1 RETURNING no_hp", [input.no_rm, pasien.no_hp])).rows[0]?.no_hp ?? noHp;
+    }
     const { rows } = await c.query(
-      `INSERT INTO pendaftaran (nama, no_rm, no_hp, faskes_id, paket_id, jumlah_cicilan, hpht, tanggal_milestone, perkiraan_hpl, tarif_total, dp, target_50, setoran_min_bulanan)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-      [pasien.nama, input.no_rm, pasien.no_hp, input.faskes_id, p.paketId, input.jumlah_cicilan, input.hpht,
-       n.tanggal_milestone, n.perkiraan_hpl, pk.tarif_total, n.dp, n.target_50, pk.setoran_min_bulanan],
+      `INSERT INTO pendaftaran (nama, no_rm, no_hp, faskes_id, paket_id, jenis_rencana, hpht, tanggal_milestone, perkiraan_hpl, tarif_total, dp, target_50, setoran_min_bulanan,
+                                persetujuan_versi, persetujuan_pada, persetujuan_sumber, persetujuan_admin_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now(),'admin',$15) RETURNING id`,
+      [nama, input.no_rm, noHp, input.faskes_id, p.paketId, input.jenis_rencana, input.hpht,
+       n.tanggal_milestone, n.perkiraan_hpl, pk.tarif_total, n.dp, n.target_50, pk.setoran_min_bulanan, input.versi_persetujuan, adminId],
     );
-    await c.query("SELECT catat_audit($1,'buat','pendaftaran',$2,NULL,$3)", [adminId, rows[0].id, JSON.stringify({ nama: pasien.nama, no_rm: input.no_rm })]);
+    await c.query("SELECT catat_audit($1,'buat','pendaftaran',$2,NULL,$3)", [adminId, rows[0].id, JSON.stringify({ nama, no_rm: input.no_rm, sumber: "admin", persetujuan_versi: input.versi_persetujuan, pasien_baru: pasien.baru })]);
     await c.query("RELEASE SAVEPOINT sisip_pendaftaran");
     return rows[0].id as number;
   } catch (e) {
@@ -184,18 +234,20 @@ export async function buat(input: z.infer<typeof buatSchema>, adminId: number) {
   }
 }
 
-export type OpsiPasien = { no_rm: string; nama: string; no_hp: string; berjalan: boolean };
+export type OpsiPasien = { no_rm: string; nama: string; no_hp: string | null; berjalan: boolean };
 export type OpsiHarga = { nama: string; harga: Record<number, number> };
 
 export async function opsiForm() {
-  const [m, pasien, tarif] = await Promise.all([
+  const [m, pasien, setuju, tarif] = await Promise.all([
     daftarMaster(),
     pool.query(`SELECT p.no_rm, p.nama, p.no_hp,
                        EXISTS (SELECT 1 FROM pendaftaran_aktif d WHERE d.no_rm = p.no_rm AND d.status_pendaftaran NOT IN ('ditolak','kedaluwarsa')) AS berjalan
                 FROM pasien_aktif p ORDER BY p.nama`),
+    persetujuanAktif(),
     daftarTarifPaket(),
   ]);
   return {
+    persetujuan: { versi: setuju.versi, paragraf: setuju.paragraf },
     faskes: m.faskes.map((f) => ({ id: f.id, nama: f.nama })),
     cara: m.cara.filter((c) => c.aktif).map((c) => ({ nama: c.nama, harga: c.harga })) as OpsiHarga[],
     kelas: m.kelas.filter((k) => k.aktif).map((k) => ({ nama: k.nama, harga: k.harga, tier: k.tier, setoran_min_bulanan: k.setoran_min_bulanan })) as (OpsiHarga & { tier: string; setoran_min_bulanan: number })[],
@@ -212,7 +264,7 @@ const setoranSchema = z.object({
   kanal_id: z.number("Pilih metode pembayaran.").int().positive("Pilih metode pembayaran."),
 });
 
-/** Manual deposit confirmation by finance (bank transfer or cash, checked the next day; kanal_id = the method used). Rules (H+1, under-payment, ownership of the bill) live in konfirmasi_setoran.
+/** Manual deposit confirmation by finance (bank transfer or cash, checked the next day; kanal_id = the method used). Rules (pay date today or earlier, under-payment, ownership of the bill, closing a waiting gateway payment) live in konfirmasi_setoran.
  *  `bukti` (optional, already validated by `bacaBerkasBukti`) is stored with the deposit in the same transaction. */
 export async function konfirmasiSetoranManual(id: number, raw: unknown, adminId: number, bukti?: { nama: string; tipe: string; isi: Buffer }) {
   const b = setoranSchema.parse(raw);
