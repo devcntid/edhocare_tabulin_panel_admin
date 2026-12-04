@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 
-// Patient-app access token (stand-in for the Edelweiss Portal Pasien login, contract G-01).
-// Swap `verifikasiTokenPasien` when Edelweiss provides its own token; nothing else depends on how the token is made.
+// Patient-app access token, issued by POST /api/v1/session after the Portal Pasien login was verified (lib/portal-auth.ts).
+// `sub` = No. RM, `uid` = Portal person uid (audit only). Every /api/v1 handler reads only `sub`.
 const AUDIENCE = "tabulin-pasien";
 export const TOKEN_PASIEN_DETIK = 60 * 60 * 24;
 
@@ -11,8 +11,8 @@ function key() {
   return new TextEncoder().encode(s);
 }
 
-export async function buatTokenPasien(noRm: string) {
-  return new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(noRm).setAudience(AUDIENCE).setIssuedAt().setExpirationTime(`${TOKEN_PASIEN_DETIK}s`).sign(key());
+export async function buatTokenPasien(noRm: string, uid?: string) {
+  return new SignJWT(uid ? { uid } : {}).setProtectedHeader({ alg: "HS256" }).setSubject(noRm).setAudience(AUDIENCE).setIssuedAt().setExpirationTime(`${TOKEN_PASIEN_DETIK}s`).sign(key());
 }
 
 // Receipt download link (contract BKT-03/05): a short-lived signed token in the URL, so the app can save/share the file without the Bearer header.

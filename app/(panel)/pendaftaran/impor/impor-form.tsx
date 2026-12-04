@@ -6,12 +6,13 @@ import { btnPrimary, btnSecondary, input } from "@/components/ui";
 import type { HasilImpor } from "@/lib/services/impor";
 
 /** Two steps: "Periksa file" validates every row without saving; "Impor" saves them only when the file is clean. */
-export function ImporForm() {
+export function ImporForm({ persetujuan }: { persetujuan: { versi: string } }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [hasil, setHasil] = useState<HasilImpor | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [setuju, setSetuju] = useState(false);
 
   async function kirim(periksa: boolean) {
     if (!file) return;
@@ -20,6 +21,7 @@ export function ImporForm() {
     const f = new FormData();
     f.set("file", file);
     f.set("periksa", periksa ? "1" : "0");
+    if (!periksa && setuju) f.set("versi_persetujuan", persetujuan.versi);
     try {
       const res = await fetch("/api/impor/pendaftaran", { method: "POST", body: f });
       const json = await res.json().catch(() => ({}));
@@ -45,9 +47,13 @@ export function ImporForm() {
         <a href="/api/impor/pendaftaran/templat" className="text-[13px] font-semibold text-[var(--primary)]" download>Unduh templat CSV</a>
       </div>
       {error && <p role="alert" className="text-[13px] text-red-600">{error}</p>}
+      <label className="flex items-start gap-2 text-[13px]">
+        <input type="checkbox" className="mt-0.5" checked={setuju} onChange={(e) => setSetuju(e.target.checked)} />
+        <span>Semua pasien di file ini sudah membaca dan menyetujui teks persetujuan versi {persetujuan.versi}. Berlaku untuk setiap baris.</span>
+      </label>
       <div className="flex gap-2">
         <button type="button" className={btnSecondary} disabled={!file || busy} onClick={() => kirim(true)}>Periksa file</button>
-        <button type="button" className={btnPrimary} disabled={!bersih || busy} onClick={() => kirim(false)}>Impor {bersih ? `${hasil.valid} baris` : ""}</button>
+        <button type="button" className={btnPrimary} disabled={!bersih || !setuju || busy} onClick={() => kirim(false)}>Impor {bersih ? `${hasil.valid} baris` : ""}</button>
       </div>
       {hasil && (
         <div className="space-y-2 text-[13px]" aria-live="polite">

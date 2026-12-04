@@ -3,6 +3,7 @@ import { handler, idParam, jsonBody, ApiError, type IdCtx } from "@/lib/api";
 import { detail, konfig, panggil } from "@/lib/services/pendaftaran";
 import { nominalTagihan } from "@/lib/services/tabungan";
 
+// LEGACY: the fixed-installment branch (jumlah_cicilan) is kept for old rows; new registrations use monthly bills only. Do not extend it.
 // Body is optional: period defaults to the current/next period and the nominal is computed server-side (D-02).
 const schema = z.object({ periode: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Periode tidak valid.").optional() });
 

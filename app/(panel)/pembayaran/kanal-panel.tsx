@@ -267,7 +267,7 @@ function KanalGrup({ k, instruksi, bisa, baris, gagang, jatuh }: GrupProps) {
                 return true;
               }}>
               <Field label="Nama"><input className={input} required value={nama} onChange={(e) => setNama(e.target.value)} /></Field>
-              <Field label="Jenis" hint="Virtual account masuk otomatis. Transfer bank manual dan tunai muncul sebagai pilihan saat keuangan mengonfirmasi setoran.">{pilihJenis(jenis, setJenis)}</Field>
+              <Field label="Jenis" hint="Transfer bank manual dan tunai tampil di aplikasi sebagai cara bayar, dan dipilih keuangan saat mengonfirmasi setoran.">{pilihJenis(jenis, setJenis)}</Field>
               <Field label="Deskripsi"><input className={input} value={desk} onChange={(e) => setDesk(e.target.value)} /></Field>
               <PilihGambar awal={k} file={gambar} setFile={setGambar} hapus={hapusG} setHapus={setHapusG} />
             </FormDialog>
@@ -320,7 +320,7 @@ export function KanalDaftar({ kanal, instruksi, bisa, filtered }: { kanal: K[]; 
 export function KanalBaru() {
   const api = useApi();
   const router = useRouter();
-  const kosong = { kode: "", nama: "", deskripsi: "", jenis: "va" as JenisKanal };
+  const kosong = { kode: "", nama: "", deskripsi: "", jenis: "transfer_manual" as JenisKanal };
   const [v, setV] = useState(kosong);
   const [gambar, setGambar] = useState<File | null>(null);
   const [galatG, setGalatG] = useState<string | null>(null);

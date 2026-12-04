@@ -12,9 +12,9 @@ const BATAS: Record<string, { min: number; max: number; nama: string }> = {
   hpl_minggu: { min: 1, max: 45, nama: "Usia kehamilan saat HPL" },
   batas_usia_kehamilan_hari: { min: 1, max: 330, nama: "Batas usia kehamilan" },
   hari_jatuh_tempo: { min: 1, max: 28, nama: "Tanggal jatuh tempo" },
-  hari_tempo_dp: { min: 1, max: 90, nama: "Batas waktu DP" },
+  hari_tempo_dp: { min: 1, max: 30, nama: "Jatuh tempo DP" },
   toleransi_hari: { min: 0, max: 30, nama: "Toleransi" },
-  fitur_klaim_aktif: { min: 0, max: 1, nama: "Fitur klaim pembayaran" },
+  fitur_klaim_aktif: { min: 0, max: 1, nama: "Fitur kirim bukti bayar" },
 };
 
 const schema = z.object({ nilai: z.number("Nilai harus berupa angka.").int("Nilai harus bilangan bulat.") });

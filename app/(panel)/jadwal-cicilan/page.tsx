@@ -6,6 +6,7 @@ import { one, pageNum, perNum } from "@/components/table";
 import { fmtTgl } from "@/lib/format";
 import { FILTER, daftarJadwal } from "@/lib/services/laporan";
 
+// LEGACY: fixed-installment schedules are no longer created (registrations use monthly bills). Kept for old rows; do not extend.
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const q = one(sp.q) ?? "";

@@ -3,16 +3,17 @@ import { ApiError } from "@/lib/api";
 import { bacaCsv, buatCsv } from "@/lib/csv";
 import { pool } from "@/lib/db";
 import { buatSchema, siapkan, sisip, type Siap } from "@/lib/services/pendaftaran";
+import { persetujuanAktif } from "@/lib/services/persetujuan";
 
 export const IMPOR_MAKS_BARIS = 500;
 export const IMPOR_MAKS_BYTE = 1_000_000;
-export const KOLOM_IMPOR = ["no_rm", "kode_faskes", "cara_persalinan", "kelas_kamar", "jumlah_cicilan", "hpht"] as const;
+export const KOLOM_IMPOR = ["no_rm", "nama", "no_hp", "kode_faskes", "cara_persalinan", "kelas_kamar", "jenis_rencana", "hpht"] as const;
 
 export type GalatBaris = { baris: number; no_rm: string; pesan: string };
 export type HasilImpor = { periksa: boolean; jumlah: number; valid: number; dibuat: number; galat: GalatBaris[] };
 
 /** Example file for the download button: header plus one real-looking row. */
-export const templatImpor = () => buatCsv([...KOLOM_IMPOR], [["RM-0001", "BDG", "Partus Normal", "Kelas 1", 6, "2026-09-01"]]);
+export const templatImpor = () => buatCsv([...KOLOM_IMPOR], [["RM-0001", "Siti Aminah", "081234567890", "BDG", "Partus Normal", "Kelas 1", "minimum", "2026-09-01"]]);
 
 /** Excel often rewrites dates as 1/9/2026 or 01-09-2026; accept those as DD/MM/YYYY and always return a real YYYY-MM-DD, or null. */
 export function normalHpht(v: string): string | null {
@@ -30,7 +31,17 @@ const pesanGalat = (e: unknown) => {
   throw e;
 };
 
-export async function imporPendaftaran(teks: string, o: { adminId: number; periksa: boolean }): Promise<HasilImpor> {
+/**
+ * `versiPersetujuan` is the consent version the admin confirmed for the whole file ("patients read and agreed"). It is required to write
+ * (not to check) and every row gets the same version, time, source 'admin' and admin id. A stale version is refused with 409.
+ */
+export async function imporPendaftaran(teks: string, o: { adminId: number; periksa: boolean; versiPersetujuan?: string | null }): Promise<HasilImpor> {
+  const versi = (o.versiPersetujuan ?? "").trim();
+  if (!o.periksa) {
+    if (!versi) throw new ApiError(422, "VALIDASI", "Data tidak valid.", { persetujuan: "Konfirmasi persetujuan pasien wajib dicentang." });
+    if (versi !== (await persetujuanAktif()).versi) throw new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang halaman dan konfirmasi ulang.");
+  }
+  const versiBaris = versi || (await persetujuanAktif()).versi; // check-only runs validate against the active version
   let tabel: string[][];
   try { tabel = bacaCsv(teks); } catch (e) { throw new ApiError(422, "FILE_TIDAK_VALID", (e as Error).message); }
   if (!tabel.length) throw new ApiError(422, "FILE_TIDAK_VALID", "File kosong.");
@@ -68,7 +79,8 @@ export async function imporPendaftaran(teks: string, o: { adminId: number; perik
     if (!c) { gagal(`Cara persalinan "${sel("cara_persalinan")}" tidak tersedia.`); continue; }
     const k = namaKelas.get(sel("kelas_kamar").toLowerCase());
     if (!k) { gagal(`Kelas kamar "${sel("kelas_kamar")}" tidak tersedia.`); continue; }
-    const p = buatSchema.safeParse({ no_rm: noRm, faskes_id: fid, cara_persalinan: c, kelas_kamar: k, jumlah_cicilan: sel("jumlah_cicilan"), hpht });
+    const rencana = sel("jenis_rencana").toLowerCase();
+    const p = buatSchema.safeParse({ no_rm: noRm, nama: sel("nama") || undefined, no_hp: sel("no_hp") || undefined, faskes_id: fid, cara_persalinan: c, kelas_kamar: k, jenis_rencana: rencana, hpht, persetujuan_disetujui: true, versi_persetujuan: versiBaris });
     if (!p.success) { gagal(p.error.issues.map((x) => x.message).join(" ")); continue; }
     if (dalamFile.has(noRm)) { gagal("No. RM muncul lebih dari sekali di file ini."); continue; }
     dalamFile.add(noRm);

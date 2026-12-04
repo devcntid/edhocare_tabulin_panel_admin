@@ -42,7 +42,7 @@ BEGIN
   SELECT id INTO dp_id FROM tagihan WHERE pendaftaran_id = pid AND jenis = 'dp';
 
   -- deposit rules
-  PERFORM pg_temp.gagal('same-day deposit (H+1)', 'TANGGAL_TIDAK_VALID', format('SELECT konfirmasi_setoran(%s, today_jkt(), 2300000, %s, %s)', pid, dp_id, a));
+  PERFORM pg_temp.gagal('future-dated deposit (D2: today or earlier)', 'TANGGAL_TIDAK_VALID', format('SELECT konfirmasi_setoran(%s, today_jkt() + 1, 2300000, %s, %s)', pid, dp_id, a));
   PERFORM pg_temp.gagal('under-payment', 'NOMINAL_KURANG', format('SELECT konfirmasi_setoran(%s, today_jkt() - 1, 2000000, %s, %s)', pid, dp_id, a));
   PERFORM pg_temp.gagal('zero amount', 'NOMINAL_TIDAK_VALID', format('SELECT konfirmasi_setoran(%s, today_jkt() - 1, 0, NULL, %s)', pid, a));
   t := konfirmasi_setoran(pid, today_jkt() - 1, 2300000, dp_id, a);

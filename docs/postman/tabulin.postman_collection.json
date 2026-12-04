@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tabulin API",
-    "description": "59 endpoint Tabulin (admin panel, integrasi, aplikasi pasien). Sumber: docs/11-daftar-api.md. Admin memakai cookie sesi (login dulu); integrasi memakai INTEGRATION_API_KEY; pasien memakai token dari 'Token pasien'.\n\nUrutan jalan grup C (Collection Runner): Buat pasien uji + token (grup B) → E-01 → E-02 → E-03 → E-04 → E-05 … Variabel (`kode_faskes`, `nomor_tagihan`, `nomor_transaksi`, `receipt_token`, dll.) terisi otomatis dari respons sebelumnya; request yang butuh variabel kosong dilaporkan galat dengan pesan jelas (request tetap terkirim, jadi abaikan hasilnya sampai variabelnya terisi). Tiap request punya assertion status.",
+    "description": "64 endpoint Tabulin (admin panel, integrasi, aplikasi pasien). Sumber: docs/11-daftar-api.md. Admin memakai cookie sesi (login dulu); integrasi memakai INTEGRATION_API_KEY; pasien memakai token dari 'Token pasien'.\n\nUrutan jalan grup C (Collection Runner): Buat pasien uji + token (grup B) → E-01 → E-02 → E-03 → E-04 → E-05 … Variabel (`kode_faskes`, `nomor_tagihan`, `nomor_transaksi`, `receipt_token`, dll.) terisi otomatis dari respons sebelumnya; request yang butuh variabel kosong dilaporkan galat dengan pesan jelas (request tetap terkirim, jadi abaikan hasilnya sampai variabelnya terisi). Tiap request punya assertion status.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -85,7 +85,8 @@
                 },
                 "auth": {
                   "type": "noauth"
-                }
+                },
+                "description": "`penyimpanan.berkas_bukti_bytes` = ukuran tabel bukti bayar (batas pindah 250 MB)."
               }
             }
           ]
@@ -195,7 +196,8 @@
                     "setujui"
                   ],
                   "query": []
-                }
+                },
+                "description": "Menunggu verifikasi → aktif, sekaligus menerbitkan tagihan DP (jatuh tempo = hari ini + hari_tempo_dp)."
               }
             },
             {
@@ -253,7 +255,7 @@
               }
             },
             {
-              "name": "Pasang VA",
+              "name": "Pasang VA (dipensiunkan, 410)",
               "request": {
                 "method": "POST",
                 "header": [
@@ -284,8 +286,20 @@
                     }
                   }
                 },
-                "description": "`no_va` 16 digit; kosong = dibuat otomatis."
-              }
+                "description": "Dipensiunkan sejak migrasi 0022: selalu 410 FITUR_TIDAK_AKTIF. Setujui sudah menerbitkan DP."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 410\", () => pm.expect([410]).to.include(pm.response.code));",
+                      ""
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Terbitkan tagihan bulanan",
@@ -354,7 +368,7 @@
                     }
                   }
                 },
-                "description": "`kanal_id` harus metode aktif berjenis transfer_manual/tunai. Tanggal harus sebelum hari ini (H+1)."
+                "description": "`kanal_id` harus metode aktif berjenis transfer_manual/tunai. Tanggal harus sebelum hari ini (tanggal ≤ hari ini)."
               }
             },
             {
@@ -398,6 +412,118 @@
               }
             },
             {
+              "name": "Tandai lunas tagihan",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/tagihan/{{tagihan_id}}/lunas",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "tagihan",
+                    "{{tagihan_id}}",
+                    "lunas"
+                  ],
+                  "query": []
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"kanal_id\": 1,\n  \"tanggal_bayar\": \"2026-12-03\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "`kanal_id` = metode aktif transfer_bank_manual / tunai; `tanggal_bayar` hari ini atau sebelumnya (D2). `nominal` opsional (bawaan = nominal tagihan). Bukti yang menunggu ikut dikonfirmasi."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 atau 409 atau 422\", () => pm.expect([200, 409, 422]).to.include(pm.response.code));",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Input bukti (admin)",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/tagihan/{{tagihan_id}}/bukti",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "tagihan",
+                    "{{tagihan_id}}",
+                    "bukti"
+                  ],
+                  "query": []
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "sumber",
+                      "value": "kasir",
+                      "type": "text"
+                    },
+                    {
+                      "key": "tanggal_transfer",
+                      "value": "2026-12-03",
+                      "type": "text"
+                    },
+                    {
+                      "key": "catatan",
+                      "value": "Nomor kuitansi kasir",
+                      "type": "text"
+                    },
+                    {
+                      "key": "nama_pengirim",
+                      "value": "",
+                      "type": "text",
+                      "disabled": true
+                    },
+                    {
+                      "key": "file_bukti",
+                      "type": "file",
+                      "src": [],
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "`sumber` = `kasir` (tanpa foto) atau `whatsapp` (wajib `file_bukti` JPG/PNG ≤1 MB dan `nama_pengirim`)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 atau 409 atau 422\", () => pm.expect([200, 409, 422]).to.include(pm.response.code));",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "Koreksi transaksi",
               "request": {
                 "method": "POST",
@@ -434,7 +560,7 @@
           ]
         },
         {
-          "name": "Klaim pembayaran (K9)",
+          "name": "Bukti bayar (klaim) dan rekening",
           "item": [
             {
               "name": "Tolak klaim",
@@ -467,7 +593,8 @@
                       "language": "json"
                     }
                   }
-                }
+                },
+                "description": "Alasan tampil di aplikasi pasien (notifikasi klaim_ditolak dan pembayaran.pesan_status)."
               }
             },
             {
@@ -489,6 +616,81 @@
                   "query": []
                 }
               }
+            },
+            {
+              "name": "Rekening tujuan",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{base_url}}/api/rekening",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "rekening"
+                  ],
+                  "query": []
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ubah rekening tujuan",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/rekening",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "rekening"
+                  ],
+                  "query": []
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nama_bank\": \"Bank Syariah Indonesia\",\n  \"nomor_rekening\": \"7798998988\",\n  \"nama_rekening\": \"PT Contoh\",\n  \"catatan\": \"Alasan perubahan (wajib)\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "description": "Nomor 6–20 digit, catatan wajib. Perubahan dicatat di audit_log (Riwayat perubahan rekening)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 atau 422\", () => pm.expect([200, 422]).to.include(pm.response.code));",
+                      ""
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },
@@ -1308,165 +1510,6 @@
       "name": "B. Mesin ke mesin (Bearer INTEGRATION_API_KEY)",
       "item": [
         {
-          "name": "Buat pasien uji + token",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/integrasi/pasien",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "integrasi",
-                "pasien"
-              ],
-              "query": []
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{integration_api_key}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Sementara, sampai data pasien Edelweiss terhubung. Body boleh kosong atau diisi sebagian: no_rm, nama, no_hp (yang kosong dibuat otomatis). no_rm yang sudah ada: 409. Token dan no_rm disimpan otomatis ke variabel collection."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 201\", () => pm.expect([201]).to.include(pm.response.code));",
-                  "const simpan = (k, v) => { pm.collectionVariables.set(k, v); if (pm.environment.name) pm.environment.set(k, v); };",
-                  "const j = pm.response.json();",
-                  "if (j.data && j.data.access_token) { simpan(\"patient_token\", j.data.access_token); if (j.data.no_rm) simpan(\"no_rm\", j.data.no_rm); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Baca pasien (no_rm)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{base_url}}/api/integrasi/pasien/{{no_rm}}",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "integrasi",
-                "pasien",
-                "{{no_rm}}"
-              ],
-              "query": []
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{integration_api_key}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "description": "Sementara, sama seperti 'Buat pasien uji + token': mati (404) kecuali env ALLOW_PASIEN_UJI=1. Ganti variabel no_rm sesuai pasien."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.expect([200]).to.include(pm.response.code));",
-                  ""
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Token pasien",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/integrasi/token",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "integrasi",
-                "token"
-              ],
-              "query": []
-            },
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{integration_api_key}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"no_rm\": \"{{no_rm}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "description": "Menyimpan token ke variabel `patient_token` (juga ke environment aktif). Body: `{\"no_rm\": \"<no_rm yang sudah ada>\"}`."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.expect([200]).to.include(pm.response.code));",
-                  "const simpan = (k, v) => { pm.collectionVariables.set(k, v); if (pm.environment.name) pm.environment.set(k, v); };",
-                  "const j = pm.response.json();",
-                  "if (j.data && j.data.access_token) { simpan(\"patient_token\", j.data.access_token); if (j.data.no_rm) simpan(\"no_rm\", j.data.no_rm); }"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Terima setoran",
           "request": {
             "method": "POST",
@@ -1664,7 +1707,7 @@
                 }
               ]
             },
-            "description": "Mengisi `versi_persetujuan` untuk E-04."
+            "description": "Mengisi `versi_persetujuan` untuk E-04. `metode_pembayaran` = metode aktif dalam bentuk `pembayaran.metode[]` (tanpa tagihan)."
           },
           "event": [
             {
@@ -1898,7 +1941,8 @@
                   "type": "string"
                 }
               ]
-            }
+            },
+            "description": "`tagihan_aktif.pembayaran` = blok metode bayar; `jumlah_notifikasi_belum_dibaca` = jumlah belum dibaca."
           },
           "event": [
             {
@@ -1945,7 +1989,7 @@
                 }
               ]
             },
-            "description": "Mengisi `nomor_tagihan` dari tagihan pertama (kosong bila pasien belum punya tagihan: pendaftaran harus disetujui, VA dipasang, lalu tagihan terbit lewat panel admin)."
+            "description": "Mengisi `nomor_tagihan` dari tagihan pertama (kosong bila pasien belum punya tagihan: pendaftaran harus disetujui, VA dipasang, lalu tagihan terbit lewat panel admin). Tiap item membawa blok `pembayaran`."
           },
           "event": [
             {
@@ -1990,7 +2034,8 @@
                   "type": "string"
                 }
               ]
-            }
+            },
+            "description": "Membawa `klaim` dan blok `pembayaran`."
           },
           "event": [
             {
@@ -2057,7 +2102,7 @@
                 }
               }
             },
-            "description": "bank: bca, bni, bri, cimb, permata. Di luar kontrak."
+            "description": "Nonaktif untuk MVP: 410 FITUR_TIDAK_AKTIF kecuali env TABULIN_GATEWAY_AKTIF=1. bank: bca, bni, bri, cimb, permata. Di luar kontrak."
           },
           "event": [
             {
@@ -2074,7 +2119,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 201\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test(\"Status 201 atau 404 atau 409 atau 410\", () => pm.expect([201, 404, 409, 410]).to.include(pm.response.code));",
                   ""
                 ]
               }
@@ -2123,7 +2168,8 @@
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "Nonaktif untuk MVP: 410 FITUR_TIDAK_AKTIF kecuali env TABULIN_GATEWAY_AKTIF=1."
           },
           "event": [
             {
@@ -2140,7 +2186,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 201\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test(\"Status 201 atau 404 atau 409 atau 410\", () => pm.expect([201, 404, 409, 410]).to.include(pm.response.code));",
                   ""
                 ]
               }
@@ -2524,7 +2570,7 @@
           ]
         },
         {
-          "name": "E-13 Lapor transfer (butuh fitur_klaim_aktif)",
+          "name": "E-13 Kirim bukti bayar",
           "request": {
             "method": "POST",
             "header": [
@@ -2564,23 +2610,18 @@
                   "type": "text"
                 },
                 {
-                  "key": "nominal_transfer",
-                  "value": "1000000",
-                  "type": "text"
-                },
-                {
-                  "key": "tanggal_transfer",
-                  "value": "2026-11-24",
-                  "type": "text"
-                },
-                {
-                  "key": "bank_asal",
-                  "value": "BCA",
+                  "key": "kode_metode",
+                  "value": "transfer_bank_manual",
                   "type": "text"
                 },
                 {
                   "key": "nama_pengirim",
                   "value": "Nama Pengirim",
+                  "type": "text"
+                },
+                {
+                  "key": "tanggal_transfer",
+                  "value": "2026-12-03",
                   "type": "text"
                 },
                 {
@@ -2590,7 +2631,7 @@
                 }
               ]
             },
-            "description": "Pilih file bukti di field `file_bukti` (tidak bisa disimpan di collection). 403 `FITUR_TIDAK_AKTIF` diterima: fitur klaim mati secara default."
+            "description": "Pilih file JPG/PNG ≤1 MB di field `file_bukti` (tidak bisa disimpan di collection). `bank_asal` dan `nominal_transfer` opsional. Galat: 404 tagihan bukan milik pasien, 409 TAGIHAN_SUDAH_LUNAS / KLAIM_SUDAH_ADA, 413, 415, 422, 429 BATAS_UNGGAH (5/jam)."
           },
           "event": [
             {
@@ -2607,7 +2648,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 201 atau 403\", () => pm.expect([201, 403]).to.include(pm.response.code));",
+                  "pm.test(\"Status 201 atau 409 atau 422 atau 429\", () => pm.expect([201, 409, 422, 429]).to.include(pm.response.code));",
                   ""
                 ]
               }

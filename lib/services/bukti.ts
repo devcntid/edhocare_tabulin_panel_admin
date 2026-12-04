@@ -41,13 +41,13 @@ function susunPdf(t: Trx) {
         { label: "Nomor Referensi", nilai: t.nomor },
         { label: "Jenis", nilai: t.jenis },
         { label: "Nominal", nilai: fmtRp(Number(t.nominal_transaksi)) },
-        { label: "Tanggal Transfer", nilai: fmtTgl(t.tanggal_bayar) },
+        { label: "Tanggal Bayar", nilai: fmtTgl(t.tanggal_bayar) },
         { label: "Tanggal Konfirmasi", nilai: fmtTgl(t.tanggal_konfirmasi) },
-        { label: "Status", nilai: "Terkonfirmasi" },
+        { label: "Status", nilai: Number(t.nominal_transaksi) < 0 ? "Koreksi" : "Terkonfirmasi" },
         { label: "Dana Persalinan Terkumpul Setelah Transaksi", nilai: fmtRp(Number(t.saldo_setelah)) },
         { label: "Tagihan Terkait", nilai: t.nomor_tagihan ?? "-" },
       ],
-      catatan: "Contoh bukti, bukan dokumen resmi. Dihasilkan sistem Tabulin.",
+      catatan: "Dihasilkan otomatis oleh sistem Tabulin.",
     }),
   };
 }

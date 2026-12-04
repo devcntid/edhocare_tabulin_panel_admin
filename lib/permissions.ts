@@ -3,7 +3,7 @@ export type Peran = "super_admin" | "admin_program" | "keuangan";
 export type Aksi =
   | "lihat"
   | "verifikasi"      // setujui / tolak / kedaluwarsa, manual registration
-  | "keuangan"        // pasang VA, tagihan, setoran, koreksi, selesai
+  | "keuangan"        // tagihan, setoran, koreksi, selesai
   | "kelola_pengguna"
   | "kelola_paket"
   | "hapus_data";     // soft delete / restore of pendaftaran and pasien, super admin only

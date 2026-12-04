@@ -21,6 +21,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   JADWAL_HABIS: 409,
   KLAIM_SUDAH_ADA: 409,
   KLAIM_TIDAK_VALID: 409,
+  BATAS_UNGGAH: 429,
+  KLAIM_MENUNGGU: 409,
+  KUNCI_BERBEDA: 409,
+  PASIEN_DIHAPUS: 403,
 };
 
 type PgLike = { code?: string; message?: string; constraint?: string };
@@ -47,13 +51,22 @@ export function errorResponse(e: unknown) {
   return NextResponse.json({ error: { code: a.code, message: a.message, fields: a.fields } }, { status: a.status });
 }
 
+/** Host of an Origin header; `null` for an opaque origin ("null") or a malformed value, so the request is refused with 403, not 500. */
+export function hostDari(origin: string): string | null {
+  try {
+    return new URL(origin).host || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Wraps a mutating/reading handler: same-origin check, session, permission, error envelope. */
 export function handler<C = unknown>(aksi: Aksi, fn: (req: Request, user: Pengguna, ctx: C) => Promise<unknown>) {
   return async (req: Request, ctx: C) => {
     try {
       if (req.method !== "GET") {
         const origin = req.headers.get("origin");
-        if (origin && new URL(origin).host !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
+        if (origin && hostDari(origin) !== req.headers.get("host")) throw new ApiError(403, "ASAL_DITOLAK", "Permintaan ditolak.");
       }
       const user = await getCurrentUser();
       if (!user) throw new ApiError(401, "BELUM_LOGIN", "Silakan login terlebih dahulu.");

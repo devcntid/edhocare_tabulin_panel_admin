@@ -9,14 +9,14 @@ export type TagihanTerbuka = { id: number; nomor: string; nominal: number };
 
 /**
  * Manual deposit confirmation (finance): a manual bank transfer or cash payment that has been checked. Used on the registration detail page and as a
- * shortcut on the bills list (`awal` preselects the bill and its nominal). Rules (H+1, under-payment) are enforced by konfirmasi_setoran.
+ * shortcut on the bills list (`awal` preselects the bill and its nominal). Rules (date <= today, under-payment) are enforced by konfirmasi_setoran.
  */
 export function KonfirmasiSetoran({ id, tagihan, metode, tanggalMaks, awal, gaya = "utama", tombol = "Konfirmasi setoran manual" }: {
   id: number;
   tagihan: TagihanTerbuka[];
   /** Active non-VA methods finance can pick. */
   metode: { id: number; nama: string }[];
-  /** Latest allowed transfer date: yesterday (H+1). */
+  /** Latest allowed payment date: today (D2). */
   tanggalMaks: string;
   /** Bill id preselected when the dialog opens. */
   awal?: number;
@@ -45,10 +45,10 @@ export function KonfirmasiSetoran({ id, tagihan, metode, tanggalMaks, awal, gaya
           {metode.map((m) => <option key={m.id} value={m.id}>{m.nama}</option>)}
         </select>
       </Field>
-      <Field label="Tanggal bayar" hint="Paling lambat kemarin: konfirmasi paling cepat H+1.">
+      <Field label="Tanggal bayar" hint="Tanggal uang masuk sesuai mutasi rekening atau kuitansi kasir (hari ini atau sebelumnya).">
         <input className={input} type="date" required max={tanggalMaks} value={tanggal} onChange={(e) => setTanggal(e.target.value)} />
       </Field>
-      <Field label="Untuk tagihan" hint="Nominal tidak boleh kurang dari nominal tagihan. Tanpa tagihan dicatat sebagai setoran tambahan.">
+      <Field label="Untuk tagihan" hint="Nominal tidak boleh kurang dari nominal tagihan. Pembayaran yang kurang dari tagihan dicatat sebagai setoran tambahan (tanpa tagihan): saldo bertambah, tagihan tetap belum lunas.">
         <select className={input} value={tagihanId} onChange={(e) => pilih(e.target.value)}>
           <option value="">Setoran tambahan (tanpa tagihan)</option>
           {tagihan.map((t) => <option key={t.id} value={t.id}>{t.nomor} · {fmtRp(t.nominal)}</option>)}

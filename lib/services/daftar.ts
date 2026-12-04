@@ -32,7 +32,7 @@ export const klausa = (kond: (string | null)[]) => {
 
 /** Allowed values of the standard filters (also used to build the filter dropdowns). */
 export const FILTER = {
-  statusTagihan: ["belum_dibayar", "lewat_jatuh_tempo", "lunas"],
+  statusTagihan: ["belum_dibayar", "menunggu_konfirmasi", "lewat_jatuh_tempo", "lunas"],
   jenisTransaksi: ["DP", "Setoran bulanan", "Setoran bulanan + tambahan", "Setoran tambahan", "Koreksi"],
   kategoriNotifikasi: ["pendaftaran", "tagihan", "pembayaran", "milestone"],
   hasilApi: ["diterima", "duplikat", "ditolak"],

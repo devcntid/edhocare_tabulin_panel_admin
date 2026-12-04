@@ -10,7 +10,7 @@ export default async function Page() {
   if (!user || !can(user.peran, "verifikasi")) redirect("/pendaftaran");
   return (
     <Halaman>
-      <PageHeader title="Pendaftaran baru (manual)" desc="Pasien biasanya mendaftar lewat aplikasi. Formulir ini untuk demo atau pendaftaran bantuan petugas: pilih pasien dari data pasien, lalu faskes, cara persalinan, dan kelas kamar." />
+      <PageHeader title="Pendaftaran baru (manual)" desc="Pasien biasanya mendaftar lewat aplikasi. Formulir ini untuk demo atau pendaftaran bantuan petugas: isi No. RM (pasien baru dibuat dari nama dan No. HP), lalu faskes, cara persalinan, kelas kamar, dan rencana setoran." />
       <div className="max-w-2xl"><BaruForm opsi={await opsiForm()} hariIni={await today()} /></div>
     </Halaman>
   );

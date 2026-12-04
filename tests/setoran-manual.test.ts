@@ -67,8 +67,9 @@ describe("manual deposit confirmation (finance)", () => {
     expect(await saldo(pid)).toBe(0);
   });
 
-  it("refuses today's date (H+1), an under-payment and another registration's bill, without changing the balance", async () => {
-    expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: hariIni, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "TANGGAL_TIDAK_VALID" });
+  it("refuses a future date (D2: today or earlier), an under-payment and another registration's bill, without changing the balance", async () => {
+    const besok = (await import("@/lib/services/tabungan")).addDays(hariIni, 1);
+    expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: besok, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "TANGGAL_TIDAK_VALID" });
     expect(await galat(svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal - 1, tagihan_id: tagihan.id }, admin))).toMatchObject({ code: "NOMINAL_KURANG" });
     expect(await galat(svc.konfirmasiSetoranManual(pidLain, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin))).toMatchObject({ status: 404 });
     expect(await saldo(pid)).toBe(0);
@@ -81,14 +82,14 @@ describe("manual deposit confirmation (finance)", () => {
     await db.query("UPDATE pembayaran_gateway SET status = 'kedaluwarsa' WHERE order_id = 'ORD-MANUAL-1'");
   });
 
-  it("confirms a transfer: balance up, bill paid, ledger row by the admin, notification and audit", async () => {
-    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: kemarin, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin);
+  it("confirms a transfer dated today (D2): balance up, bill paid, ledger row by the admin, notification and audit", async () => {
+    const t = await svc.konfirmasiSetoranManual(pid, { kanal_id: kanal, tanggal_bayar: hariIni, nominal: tagihan.nominal, tagihan_id: tagihan.id }, admin);
     expect(t.jenis).toBe("DP");
     expect(Number(t.kanal_id)).toBe(kanal);
     expect([Number(t.tagihan_id), Number(t.dikonfirmasi_oleh)]).toEqual([tagihan.id, admin]);
     expect(await saldo(pid)).toBe(tagihan.nominal);
     expect((await db.query("SELECT status, ref_transaksi FROM tagihan WHERE id = $1", [tagihan.id])).rows[0]).toMatchObject({ status: "lunas", ref_transaksi: t.nomor });
-    expect((await db.query("SELECT count(*)::int AS n FROM notifikasi WHERE pendaftaran_id = $1 AND templat_kode = 'pembayaran_terkonfirmasi'", [pid])).rows[0].n).toBe(1);
+    expect((await db.query("SELECT count(*)::int AS n FROM notifikasi WHERE pendaftaran_id = $1 AND templat_kode = 'tagihan_lunas' AND tujuan_ref = $2", [pid, tagihan.nomor])).rows[0].n).toBe(1);
     expect((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE aksi = 'konfirmasi_setoran' AND entitas_id = $1", [t.id])).rows[0].n).toBe(1);
   });
 

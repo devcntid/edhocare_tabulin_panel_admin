@@ -5,6 +5,8 @@ import type { Peran } from "@/lib/permissions";
 
 export const SESSION_COOKIE = "tabulin_session";
 const MAX_AGE = 60 * 60 * 8;
+/** Admin sessions carry their own audience so a patient or receipt token (same secret) is never accepted as a session cookie. */
+const AUDIENCE = "tabulin-admin";
 
 export type Pengguna = { id: number; email: string; nama: string; peran: Peran };
 
@@ -15,13 +17,13 @@ function key() {
 }
 
 export async function signSession(uid: number) {
-  return new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(String(uid)).setIssuedAt().setExpirationTime(`${MAX_AGE}s`).sign(key());
+  return new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(String(uid)).setAudience(AUDIENCE).setIssuedAt().setExpirationTime(`${MAX_AGE}s`).sign(key());
 }
 
 export async function verifySession(token: string | undefined): Promise<number | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"], audience: AUDIENCE });
     const id = Number(payload.sub);
     return Number.isSafeInteger(id) ? id : null;
   } catch {

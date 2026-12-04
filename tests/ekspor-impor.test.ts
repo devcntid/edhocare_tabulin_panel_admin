@@ -45,7 +45,7 @@ type Impor = typeof import("@/lib/services/impor");
 type Ekspor = typeof import("@/lib/services/ekspor");
 let db: Client, admin: number, impor: Impor, ekspor: Ekspor, hpht: string;
 const galat = async (p: Promise<unknown>) => p.then(() => null, async (e) => (await import("@/lib/api")).toApiError(e));
-const H = "no_rm,kode_faskes,cara_persalinan,kelas_kamar,jumlah_cicilan,hpht\n";
+const H = "no_rm,nama,no_hp,kode_faskes,cara_persalinan,kelas_kamar,jenis_rencana,hpht\n";
 const jumlah = async () => Number((await db.query("SELECT count(*) FROM pendaftaran")).rows[0].count);
 
 beforeAll(async () => {
@@ -66,8 +66,8 @@ afterAll(async () => { await db.end(); });
 
 describe("import registrations (CSV)", () => {
   const baris = (rm: string, extra: Partial<Record<string, string>> = {}) => {
-    const v = { faskes: "BDG", cara: "Partus Normal", kelas: "Kelas 1", n: "2", hpht, ...extra };
-    return `${rm},${v.faskes},${v.cara},${v.kelas},${v.n},${v.hpht}\n`;
+    const v = { faskes: "BDG", cara: "Partus Normal", kelas: "Kelas 1", n: "minimum", hpht, ...extra };
+    return `${rm},,,${v.faskes},${v.cara},${v.kelas},${v.n},${v.hpht}\n`;
   };
 
   it("validates without saving", async () => {
@@ -78,7 +78,7 @@ describe("import registrations (CSV)", () => {
 
   it("is all-or-nothing and names the spreadsheet row of every problem", async () => {
     const f = H + baris("RM-1") + baris("RM-2", { faskes: "XXX" }) + baris("RM-1") + baris("RM-3", { hpht: "2026-02-31" }) + baris("RM-4", { cara: "tidak ada" });
-    const r = await impor.imporPendaftaran(f, { adminId: admin, periksa: false });
+    const r = await impor.imporPendaftaran(f, { adminId: admin, periksa: false, versiPersetujuan: "v1" });
     expect(r.dibuat).toBe(0);
     expect(r.galat.map((g) => [g.baris, g.no_rm])).toEqual([[3, "RM-2"], [4, "RM-1"], [5, "RM-3"], [6, "RM-4"]]);
     expect(r.galat[1].pesan).toMatch(/lebih dari sekali/);
@@ -87,13 +87,13 @@ describe("import registrations (CSV)", () => {
 
   it("imports a clean file (semicolons, DD/MM/YYYY dates, any letter case), audits it and refuses to import it twice", async () => {
     const [y, m, d] = hpht.split("-");
-    const f = "NO_RM;Kode_Faskes;cara_persalinan;kelas_kamar;jumlah_cicilan;hpht\n" + `RM-1;bdg;partus normal;kelas 1;2;${hpht}\n` + `RM-2;CJR;Partus Normal;Kelas 2;2;${Number(d)}/${Number(m)}/${y}\n`;
-    const r = await impor.imporPendaftaran(f, { adminId: admin, periksa: false });
+    const f = "NO_RM;nama;no_hp;Kode_Faskes;cara_persalinan;kelas_kamar;jenis_rencana;hpht\n" + `RM-1;;;bdg;partus normal;kelas 1;Minimum;${hpht}\n` + `RM-2;;;CJR;Partus Normal;Kelas 2;disarankan;${Number(d)}/${Number(m)}/${y}\n`;
+    const r = await impor.imporPendaftaran(f, { adminId: admin, periksa: false, versiPersetujuan: "v1" });
     expect(r).toMatchObject({ dibuat: 2, galat: [] });
     expect(await jumlah()).toBe(2);
     expect((await db.query("SELECT hpht::text, status_pendaftaran FROM pendaftaran WHERE no_rm = 'RM-2'")).rows[0]).toEqual({ hpht, status_pendaftaran: "menunggu_verifikasi" });
     expect((await db.query("SELECT sesudah FROM audit_log WHERE aksi = 'impor'")).rows).toEqual([{ sesudah: { baris: 2 } }]);
-    const lagi = await impor.imporPendaftaran(H + baris("RM-1"), { adminId: admin, periksa: false });
+    const lagi = await impor.imporPendaftaran(H + baris("RM-1"), { adminId: admin, periksa: false, versiPersetujuan: "v1" });
     expect(lagi.galat[0].pesan).toMatch(/sudah memiliki pendaftaran/);
     expect(await jumlah()).toBe(2);
   });

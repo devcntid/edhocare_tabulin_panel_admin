@@ -12,9 +12,9 @@ const ATURAN: Record<string, { nama: string; satuan: string; ket: string }> = {
   hpl_minggu: { nama: "Usia kehamilan saat HPL", satuan: "minggu", ket: "Dasar perhitungan perkiraan tanggal persalinan." },
   batas_usia_kehamilan_hari: { nama: "Batas usia kehamilan untuk mendaftar", satuan: "hari", ket: "Pendaftaran ditolak jika usia kehamilan melewati batas ini." },
   hari_jatuh_tempo: { nama: "Tanggal jatuh tempo tagihan bulanan", satuan: "tanggal tiap bulan", ket: "Tagihan bulanan jatuh tempo pada tanggal ini." },
-  hari_tempo_dp: { nama: "Batas waktu pembayaran DP", satuan: "hari", ket: "Tenggat DP dihitung sejak VA dipasang." },
+  hari_tempo_dp: { nama: "Jatuh tempo DP (hari setelah disetujui)", satuan: "hari (1–30)", ket: "Tagihan DP jatuh tempo sekian hari setelah pendaftaran disetujui. Berlaku untuk DP yang terbit sesudah perubahan; aplikasi pasien hanya menampilkan tanggalnya." },
   toleransi_hari: { nama: "Toleransi keterlambatan", satuan: "hari", ket: "Selisih hari yang masih dianggap tepat waktu." },
-  fitur_klaim_aktif: { nama: "Fitur \"Saya sudah bayar\" (K9)", satuan: "0 = mati, 1 = hidup", ket: "Bila hidup, pasien dapat melaporkan transfer dengan bukti dari aplikasi. Keputusan K9 belum final, biarkan 0 sampai diputuskan." },
+  fitur_klaim_aktif: { nama: "Kirim bukti bayar dari aplikasi", satuan: "0 = mati, 1 = hidup", ket: "Bila hidup, pasien mengunggah foto bukti transfer dari aplikasi dan bukti masuk ke Konfirmasi setoran. Bawaan hidup sejak MVP transfer dan tunai." },
 };
 
 export default async function Page() {

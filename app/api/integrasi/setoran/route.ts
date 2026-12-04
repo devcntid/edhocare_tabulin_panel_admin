@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError, errorResponse, jsonBody, toApiError } from "@/lib/api";
 import { pool } from "@/lib/db";
 import { wajibKunciApi } from "@/lib/integrasi";
+import { gatewayAktif } from "@/lib/services/gateway";
 
 const schema = z.object({
   no_va: z.string().trim().min(1, "no_va wajib diisi."),
@@ -27,6 +28,8 @@ async function catat(raw: unknown, hasil: "diterima" | "duplikat" | "ditolak", e
 export async function POST(req: Request) {
   let raw: unknown = null;
   try {
+    // VA-era path that books ledger rows with only the API key; off in the transfer/cash MVP (nobody calls it).
+    if (!gatewayAktif()) throw new ApiError(404, "TIDAK_DITEMUKAN", "Endpoint tidak tersedia.");
     wajibKunciApi(req);
     raw = await jsonBody(req);
     const b = schema.parse(raw);

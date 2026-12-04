@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { KonfirmasiSetoran, type TagihanTerbuka } from "@/components/konfirmasi-setoran";
-import { btnDanger, btnPrimary, btnSecondary, card, input } from "@/components/ui";
+import { btnDanger, btnPrimary, btnSecondary, card } from "@/components/ui";
 import { useApi } from "@/components/use-api";
 import { fmtRp } from "@/lib/format";
 
@@ -12,21 +12,22 @@ type Props = {
   bisaVerifikasi: boolean;
   bisaKeuangan: boolean;
   tagihanBaru: { periode: string; nominal: number } | null;
-  /** Unpaid bills the deposit can settle, and the latest allowed transfer date (yesterday, H+1). */
+  /** Shown next to a disabled "Terbitkan tagihan" button when no bill can be issued now. */
+  tagihanBaruAlasan?: string | null;
+  /** Unpaid bills the deposit can settle, and the latest allowed payment date (today, D2). */
   tagihanBelumLunas: TagihanTerbuka[];
   metode: { id: number; nama: string }[];
   tanggalMaks: string;
 };
 
 
-export function Actions({ id, status, bisaVerifikasi, bisaKeuangan, tagihanBaru, tagihanBelumLunas, metode, tanggalMaks }: Props) {
+export function Actions({ id, status, bisaVerifikasi, bisaKeuangan, tagihanBaru, tagihanBaruAlasan, tagihanBelumLunas, metode, tanggalMaks }: Props) {
   const api = useApi();
   const [alasan, setAlasan] = useState("");
   const [tolak, setTolak] = useState(false);
-  const [noVa, setNoVa] = useState("");
-    const base = `/api/pendaftaran/${id}`;
+  const base = `/api/pendaftaran/${id}`;
 
-  const tampil = (status === "menunggu_verifikasi" && bisaVerifikasi) || (["va_disiapkan", "aktif"].includes(status) && bisaKeuangan);
+  const tampil = (status === "menunggu_verifikasi" && bisaVerifikasi) || (status === "aktif" && bisaKeuangan);
   if (!tampil) return null;
 
   return (
@@ -36,7 +37,7 @@ export function Actions({ id, status, bisaVerifikasi, bisaKeuangan, tagihanBaru,
       {status === "menunggu_verifikasi" && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <button className={btnPrimary} disabled={api.busy} onClick={() => api.call(`${base}/setujui`)}>Setujui</button>
+            <button className={btnPrimary} disabled={api.busy} onClick={() => api.call(`${base}/setujui`)}>Setujui dan terbitkan DP</button>
             <button className={btnSecondary} disabled={api.busy} onClick={() => setTolak(!tolak)}>Tolak…</button>
             <ConfirmButton galat={api.error} className={btnSecondary} label="Tandai kedaluwarsa" title="Tandai pendaftaran kedaluwarsa?" message="Pendaftaran tidak dapat diproses lagi. Pasien perlu mendaftar ulang." confirmLabel="Tandai kedaluwarsa" onConfirm={() => api.call(`${base}/kedaluwarsa`)} />
           </div>
@@ -49,24 +50,21 @@ export function Actions({ id, status, bisaVerifikasi, bisaKeuangan, tagihanBaru,
         </div>
       )}
 
-      {status === "va_disiapkan" && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-[13px] font-semibold">No. VA (kosongkan untuk dibuat otomatis)
-            <input className={`${input} mt-1 w-72`} inputMode="numeric" value={noVa} onChange={(e) => setNoVa(e.target.value)} placeholder="16 digit" />
-          </label>
-          <button className={btnPrimary} disabled={api.busy} onClick={() => api.call(`${base}/pasang-va`, { no_va: noVa })}>Pasang VA & terbitkan tagihan DP</button>
-        </div>
-      )}
-
       {status === "aktif" && (
         <div className="space-y-5">
-          <p className="text-[13px] text-[#666]">Setoran dari bank atau gateway masuk otomatis ke buku besar. Untuk transfer bank manual atau tunai yang sudah dicek, konfirmasi dengan tombol di bawah. Kesalahan dikoreksi lewat baris koreksi.</p>
+          <p className="text-[13px] text-[#666]">Tandai lunas per tagihan di tabel Tagihan (atau di Konfirmasi setoran). Tombol di bawah untuk setoran tanpa tagihan. Kesalahan dikoreksi lewat baris koreksi.</p>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-[#eee] pt-4">
             <KonfirmasiSetoran id={id} tagihan={tagihanBelumLunas} metode={metode} tanggalMaks={tanggalMaks} />
+            {!tagihanBaru && tagihanBaruAlasan && (
+              <div className="flex flex-col gap-1">
+                <button className={btnSecondary} disabled>Terbitkan tagihan bulan berikutnya</button>
+                <span className="max-w-xs text-xs text-[#5b6b78]">{tagihanBaruAlasan}</span>
+              </div>
+            )}
             {tagihanBaru && (
               <button className={btnSecondary} disabled={api.busy} onClick={() => api.call(`${base}/tagihan`, { periode: tagihanBaru.periode })}>
-                Terbitkan tagihan {tagihanBaru.periode} ({fmtRp(tagihanBaru.nominal)})
+                Terbitkan tagihan bulan berikutnya ({tagihanBaru.periode}, {fmtRp(tagihanBaru.nominal)})
               </button>
             )}
             <ConfirmButton galat={api.error} className={btnSecondary} label="Tandai selesai" title="Tandai pendaftaran selesai?" message="Saldo dianggap sudah dipakai di kasir. Setelah selesai, tidak ada setoran atau koreksi lagi." confirmLabel="Tandai selesai" onConfirm={() => api.call(`${base}/selesai`)} />
@@ -86,17 +84,6 @@ export function KoreksiButton({ id, nomor }: { id: number; nomor: string }) {
       galat={api.error} className="text-xs font-semibold text-red-600" label="Koreksi" danger confirmLabel="Koreksi setoran"
       title={`Koreksi setoran ${nomor}?`} message="Dibuat baris koreksi bernilai negatif; baris asli tidak diubah. Jika setoran ini melunasi tagihan, tagihan dibuka kembali."
       inputLabel="Alasan koreksi (wajib)" onConfirm={(alasan) => api.call(`/api/transaksi/${id}/koreksi`, { alasan })}
-    />
-  );
-}
-
-export function TolakKlaimButton({ id, nomor }: { id: number; nomor: string }) {
-  const api = useApi();
-  return (
-    <ConfirmButton
-      galat={api.error} className="text-xs font-semibold text-red-600" label="Tolak" danger confirmLabel="Tolak laporan"
-      title={`Tolak laporan transfer ${nomor}?`} message="Pasien diberi tahu bahwa laporan belum dapat dikonfirmasi. Tagihan kembali berstatus belum dibayar."
-      inputLabel="Alasan penolakan (wajib)" onConfirm={(alasan) => api.call(`/api/klaim/${id}/tolak`, { alasan })}
     />
   );
 }
