@@ -11,10 +11,10 @@ import type { OpsiHarga, OpsiPasien } from "@/lib/services/pendaftaran";
 type Opsi = { persetujuan: { versi: string; paragraf: string[] }; faskes: { id: number; nama: string }[]; cara: OpsiHarga[]; kelas: (OpsiHarga & { tier: string; setoran_min_bulanan: number })[]; pasien: OpsiPasien[]; tarif: Record<string, Record<number, number | null>> };
 const baca = "bg-[#f4f5f7] text-[#555]";
 
-/** Dialog "+ Pendaftaran baru" on the Pendaftaran page. Registration by staff: type the No. RM. A known patient shows the stored name (read-only) and phone (editable only when missing); an unknown No. RM creates the patient from the typed name and phone. Total = tarif paket (cara x kelas) at the chosen faskes, the same value that is saved. */
+/** Dialog "+ Pendaftaran baru" on the Pendaftaran page. Registration by staff: the patient is picked from the Pasien list (searchable by name, No. RM, or phone; one with a running registration is disabled). Phone is editable only when the patient has none. Total = tarif paket (cara x kelas) at the chosen faskes, the same value that is saved. */
 export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const router = useRouter();
-  const [v, setV] = useState({ no_rm: "", nama: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false });
+  const [v, setV] = useState({ no_rm: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false });
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -25,10 +25,10 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const cara = opsi.cara.find((c) => c.nama === v.cara);
   const kelas = opsi.kelas.find((k) => k.nama === v.kelas);
   const total = cara && kelas ? opsi.tarif[`${cara.nama}|${kelas.nama}`]?.[faskesId] ?? null : null;
-  const perluHp = !pasien?.no_hp;
-  const lengkap = rm && (pasien || v.nama.trim()) && (!perluHp || v.no_hp.trim()) && v.hpht && v.setuju && total != null && !pasien?.berjalan;
+  const perluHp = !!pasien && !pasien.no_hp;
+  const lengkap = pasien && (!perluHp || v.no_hp.trim()) && v.hpht && v.setuju && total != null && !pasien?.berjalan;
 
-  const kosong = { no_rm: "", nama: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false };
+  const kosong = { no_rm: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false };
   const reset = () => { setV(kosong); setError(null); setFields({}); };
 
   async function submit(): Promise<boolean> {
@@ -38,7 +38,7 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
     setFields({});
     const res = await fetch("/api/pendaftaran", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ no_rm: rm, nama: pasien ? undefined : v.nama, no_hp: perluHp ? v.no_hp : undefined, faskes_id: v.faskes_id, cara_persalinan: v.cara, kelas_kamar: v.kelas, jenis_rencana: v.jenis_rencana, hpht: v.hpht, persetujuan_disetujui: v.setuju, versi_persetujuan: opsi.persetujuan.versi }),
+      body: JSON.stringify({ no_rm: rm, no_hp: perluHp ? v.no_hp : undefined, faskes_id: v.faskes_id, cara_persalinan: v.cara, kelas_kamar: v.kelas, jenis_rencana: v.jenis_rencana, hpht: v.hpht, persetujuan_disetujui: v.setuju, versi_persetujuan: opsi.persetujuan.versi }),
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -58,30 +58,26 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
 
   return (
     <FormDialog tombol="+ Pendaftaran baru" judul="Pendaftaran baru (manual)" lebar simpan="Simpan pendaftaran"
-      desc="Pasien biasanya mendaftar lewat aplikasi. Formulir ini untuk demo atau pendaftaran bantuan petugas: isi No. RM (pasien baru dibuat dari nama dan No. HP), lalu faskes, cara persalinan, kelas kamar, dan rencana setoran."
+      desc="Pasien biasanya mendaftar lewat aplikasi. Formulir ini untuk demo atau pendaftaran bantuan petugas: pilih pasien dari daftar Pasien, lalu faskes, cara persalinan, kelas kamar, dan rencana setoran."
       busy={busy} simpanNonaktif={!lengkap} galat={error} onBatal={reset} onSubmit={submit}>
       <fieldset className="grid gap-4">
         <legend className="mb-1 text-sm font-bold">Pasien</legend>
-        <Field label="No. RM" hint="Pasien yang sudah ada di sistem dikenali otomatis. No. RM baru membuat data pasien baru.">
-          <input className={input} required maxLength={30} value={v.no_rm} onChange={(e) => setV({ ...v, no_rm: e.target.value })} placeholder="Contoh: 00-12-34-56" />
+        <Field label="Nama pasien" hint="Ketik nama, No. RM, atau No. HP lalu pilih dari daftar Pasien. Pasien belum ada? Tambahkan dulu di halaman Pasien.">
+          <SelectCari ariaLabel="Pasien" placeholder="Cari dan pilih pasien…" kosong="Pasien tidak ditemukan di daftar Pasien" value={v.no_rm} onChange={(x) => setV({ ...v, no_rm: x, no_hp: "" })}
+            opsi={opsi.pasien.map((p) => ({ value: p.no_rm, label: p.nama, sub: `${p.no_rm}${p.no_hp ? ` · ${p.no_hp}` : ""}`, disabled: p.berjalan, alasan: "Sudah punya pendaftaran berjalan" }))} />
           {galat("no_rm")}
         </Field>
-        <p role="note" className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Pastikan No. RM sudah benar (cocokkan dengan kartu pasien). No. RM yang salah dapat menampilkan data ini ke pasien lain.</p>
-        {pasien?.berjalan && <p role="alert" className="text-[13px] text-red-600">Pasien ini sudah punya pendaftaran berjalan.</p>}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama pasien" hint={pasien ? "Dari data pasien, tidak dapat diubah." : "Pasien baru: isi sesuai kartu pasien."}>
-            {pasien
-              ? <input className={`${input} ${baca}`} readOnly tabIndex={-1} value={pasien.nama} />
-              : <input className={input} maxLength={80} value={v.nama} onChange={(e) => setV({ ...v, nama: e.target.value })} />}
-            {galat("nama")}
-          </Field>
-          <Field label="No. HP" hint={perluHp ? "10 sampai 13 digit. Disimpan ke data pasien dan pendaftaran." : "Dari data pasien, tidak dapat diubah."}>
-            {perluHp
-              ? <input className={input} inputMode="tel" maxLength={20} value={v.no_hp} onChange={(e) => setV({ ...v, no_hp: e.target.value })} placeholder="08xxxxxxxxxx" />
-              : <input className={`${input} ${baca}`} readOnly tabIndex={-1} value={pasien!.no_hp ?? ""} />}
-            {galat("no_hp")}
-          </Field>
-        </div>
+        {pasien && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="No. RM"><input className={`${input} ${baca}`} readOnly tabIndex={-1} value={pasien.no_rm} /></Field>
+            <Field label="No. HP" hint={perluHp ? "Pasien belum punya No. HP: isi 10 sampai 13 digit. Disimpan ke data pasien dan pendaftaran." : "Dari data pasien, tidak dapat diubah."}>
+              {perluHp
+                ? <input className={input} inputMode="tel" maxLength={20} value={v.no_hp} onChange={(e) => setV({ ...v, no_hp: e.target.value })} placeholder="08xxxxxxxxxx" />
+                : <input className={`${input} ${baca}`} readOnly tabIndex={-1} value={pasien.no_hp ?? ""} />}
+              {galat("no_hp")}
+            </Field>
+          </div>
+        )}
       </fieldset>
 
       <fieldset className="grid gap-4">
