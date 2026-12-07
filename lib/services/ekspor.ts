@@ -35,8 +35,8 @@ export const DATASET: Record<string, Dataset<Record<string, never>>> = {
     ],
   }),
   pasien: def({
-    judul: "Pasien", izin: "lihat",
-    ambil: (q) => daftarPasien({ q, semua: true }),
+    judul: "Pasien", izin: "lihat", filter: "status",
+    ambil: (q, status) => daftarPasien({ q, status, semua: true }),
     kolom: [
       { judul: "No. RM", nilai: (r) => r.no_rm }, { judul: "Nama", nilai: (r) => r.nama }, { judul: "No. HP", nilai: (r) => r.no_hp },
       { judul: "Jumlah pendaftaran", tipe: "angka", nilai: (r) => r.jumlah }, { judul: "Status terakhir", nilai: (r) => r.status_terakhir },
@@ -90,8 +90,8 @@ export const DATASET: Record<string, Dataset<Record<string, never>>> = {
   }),
   // The audit trail names every admin and what they changed, so only super admin may take it out of the panel.
   audit: def({
-    judul: "Audit log", izin: "kelola_pengguna",
-    ambil: (q) => daftarAudit({ q, semua: true }),
+    judul: "Audit log", izin: "kelola_pengguna", filter: "entitas",
+    ambil: (q, entitas) => daftarAudit({ q, entitas, semua: true }),
     kolom: [
       { judul: "Waktu", tipe: "tgl", nilai: (r) => r.dibuat_pada }, { judul: "Admin", nilai: (r) => r.admin_nama }, { judul: "Aksi", nilai: (r) => r.aksi },
       { judul: "Entitas", nilai: (r) => r.entitas }, { judul: "ID", tipe: "angka", nilai: (r) => r.entitas_id },

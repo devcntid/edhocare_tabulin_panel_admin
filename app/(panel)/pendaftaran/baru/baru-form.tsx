@@ -1,17 +1,17 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Field } from "@/components/form-dialog";
+import { Field, FormDialog } from "@/components/form-dialog";
 import { SelectCari } from "@/components/select-cari";
 import { toast } from "@/components/toast";
-import { btnPrimary, input } from "@/components/ui";
+import { input } from "@/components/ui";
 import { fmtRp } from "@/lib/format";
 import type { OpsiHarga, OpsiPasien } from "@/lib/services/pendaftaran";
 
 type Opsi = { persetujuan: { versi: string; paragraf: string[] }; faskes: { id: number; nama: string }[]; cara: OpsiHarga[]; kelas: (OpsiHarga & { tier: string; setoran_min_bulanan: number })[]; pasien: OpsiPasien[]; tarif: Record<string, Record<number, number | null>> };
 const baca = "bg-[#f4f5f7] text-[#555]";
 
-/** Registration by staff: type the No. RM. A known patient shows the stored name (read-only) and phone (editable only when missing); an unknown No. RM creates the patient from the typed name and phone. Total = tarif paket (cara x kelas) at the chosen faskes, the same value that is saved. */
+/** Dialog "+ Pendaftaran baru" on the Pendaftaran page. Registration by staff: type the No. RM. A known patient shows the stored name (read-only) and phone (editable only when missing); an unknown No. RM creates the patient from the typed name and phone. Total = tarif paket (cara x kelas) at the chosen faskes, the same value that is saved. */
 export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const router = useRouter();
   const [v, setV] = useState({ no_rm: "", nama: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false });
@@ -28,9 +28,11 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
   const perluHp = !pasien?.no_hp;
   const lengkap = rm && (pasien || v.nama.trim()) && (!perluHp || v.no_hp.trim()) && v.hpht && v.setuju && total != null && !pasien?.berjalan;
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (total == null) return;
+  const kosong = { no_rm: "", nama: "", no_hp: "", faskes_id: "", cara: "", kelas: "", jenis_rencana: "minimum", hpht: "", setuju: false };
+  const reset = () => { setV(kosong); setError(null); setFields({}); };
+
+  async function submit(): Promise<boolean> {
+    if (total == null) return false;
     setBusy(true);
     setError(null);
     setFields({});
@@ -41,18 +43,23 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
     const json = await res.json().catch(() => ({}));
     if (res.ok) {
       toast("Pendaftaran berhasil dibuat.");
+      setBusy(false);
+      reset();
       router.push(`/pendaftaran/${json.data.id}`);
       router.refresh();
-      return;
+      return true;
     }
     setError(json?.error?.message ?? "Gagal menyimpan.");
     setFields(json?.error?.fields ?? {});
     setBusy(false);
+    return false;
   }
   const galat = (k: string) => fields[k] && <span className="text-xs font-normal text-red-600">{fields[k]}</span>;
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-[#e1eaf2] bg-white p-6">
+    <FormDialog tombol="+ Pendaftaran baru" judul="Pendaftaran baru (manual)" lebar simpan="Simpan pendaftaran"
+      desc="Pasien biasanya mendaftar lewat aplikasi. Formulir ini untuk demo atau pendaftaran bantuan petugas: isi No. RM (pasien baru dibuat dari nama dan No. HP), lalu faskes, cara persalinan, kelas kamar, dan rencana setoran."
+      busy={busy} simpanNonaktif={!lengkap} galat={error} onBatal={reset} onSubmit={submit}>
       <fieldset className="grid gap-4">
         <legend className="mb-1 text-sm font-bold">Pasien</legend>
         <Field label="No. RM" hint="Pasien yang sudah ada di sistem dikenali otomatis. No. RM baru membuat data pasien baru.">
@@ -128,8 +135,6 @@ export function BaruForm({ opsi, hariIni }: { opsi: Opsi; hariIni: string }) {
         {galat("persetujuan_disetujui")}
       </fieldset>
       <p className="text-[13px] text-[#666]">DP dihitung otomatis. Pendaftaran baru berstatus menunggu verifikasi; setelah itu petugas menekan &quot;Setujui dan terbitkan DP&quot;, lalu tagihan bulanan diterbitkan seperti pendaftaran dari aplikasi.</p>
-      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</p>}
-      <button className={btnPrimary} disabled={busy || !lengkap}>{busy ? "Menyimpan…" : "Simpan pendaftaran"}</button>
-    </form>
+    </FormDialog>
   );
 }

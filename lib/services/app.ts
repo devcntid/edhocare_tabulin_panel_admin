@@ -27,8 +27,11 @@ export async function program() {
   const [cfg, kanal, min, aktif, setuju] = await Promise.all([
     konfig(),
     pool.query(
-      `SELECT k.kode, k.nama, coalesce(array_agg(i.isi ORDER BY i.urutan, i.id) FILTER (WHERE i.id IS NOT NULL), '{}') AS langkah
-       FROM kanal_pembayaran k LEFT JOIN instruksi_pembayaran i ON i.kanal_id = k.id AND i.aktif WHERE k.aktif GROUP BY k.id ORDER BY k.urutan, k.id`),
+      `SELECT k.kode, k.nama, r.nama_bank, r.nama_rekening, r.nomor_rekening, coalesce(array_agg(i.isi ORDER BY i.urutan, i.id) FILTER (WHERE i.id IS NOT NULL), '{}') AS langkah
+       FROM kanal_pembayaran k LEFT JOIN instruksi_pembayaran i ON i.kanal_id = k.id AND i.aktif
+       LEFT JOIN LATERAL (SELECT nama_bank, nomor_rekening, nama_rekening FROM instruksi_pembayaran x
+                          WHERE x.kanal_id = k.id AND x.aktif AND coalesce(btrim(x.nomor_rekening), '') <> '' ORDER BY x.urutan, x.id LIMIT 1) r ON true
+       WHERE k.aktif GROUP BY k.id, r.nama_bank, r.nama_rekening, r.nomor_rekening ORDER BY k.urutan, k.id`),
     pool.query("SELECT min(setoran_min_bulanan) AS m FROM opsi_kelas_kamar WHERE aktif"),
     kanalAktif(),
     persetujuanAktif(),
@@ -39,7 +42,7 @@ export async function program() {
     teks_persetujuan: setuju.paragraf.join("\n\n"),
     paragraf_persetujuan: setuju.paragraf,
     versi_persetujuan: setuju.versi,
-    kanal_pembayaran: kanal.rows.map((k) => ({ kode_kanal: k.kode, nama_kanal: k.nama, langkah_kanal: k.langkah })),
+    kanal_pembayaran: kanal.rows.map((k) => ({ kode_kanal: k.kode, nama_kanal: k.nama, langkah_kanal: k.langkah, nama_bank: k.nama_bank ?? null, nama_rekening: k.nama_rekening ?? null, nomor_rekening: k.nomor_rekening?.trim() || null })),
     // Same shape as pembayaran.metode[] on a bill, for the Instruksi screen when there is no active bill (nominal null, no bill number).
     metode_pembayaran: bangunMetode(aktif, null),
     konfigurasi: {

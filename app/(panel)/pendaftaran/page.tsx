@@ -4,11 +4,12 @@ import { HalamanDaftar } from "@/components/halaman-daftar";
 import { TombolDetail } from "@/components/page";
 import { one, pageNum, perNum } from "@/components/table";
 import { TautanTerhapus } from "@/components/tautan-terhapus";
-import { btnPrimary, btnSecondary } from "@/components/ui";
+import { btnSecondary } from "@/components/ui";
 import { fmtTgl } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
-import { STATUS, daftar } from "@/lib/services/pendaftaran";
+import { STATUS, daftar, opsiForm, today } from "@/lib/services/pendaftaran";
+import { BaruForm } from "./baru/baru-form";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <HalamanDaftar ekspor="pendaftaran"
       judul="Pendaftaran"
       desc="Pendaftaran program Tabulin dari aplikasi atau petugas. Verifikasi dan terbitkan tagihan dari halaman detail."
-      aksi={<><TautanTerhapus entitas="pendaftaran" />{user && can(user.peran, "verifikasi") && <><Link href="/pendaftaran/impor" className={btnSecondary}>Impor CSV</Link><Link href="/pendaftaran/baru" className={btnPrimary}>+ Pendaftaran baru</Link></>}</>}
+      aksi={<><TautanTerhapus entitas="pendaftaran" />{user && can(user.peran, "verifikasi") && <><Link href="/pendaftaran/impor" className={btnSecondary}>Impor CSV</Link><BaruForm opsi={await opsiForm()} hariIni={await today()} /></>}</>}
       basis="/pendaftaran" cari="Cari nama, no., No. RM, No. HP" params={{ q, status }} data={data} kunci={(p) => p.id}
       filter={[{ name: "status", semua: "Semua status", opsi: STATUS.map((s) => [s, label(s)] as const) }]}
       kolom={[

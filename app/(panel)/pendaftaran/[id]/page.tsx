@@ -35,6 +35,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     klaimId: k.id, nomorTagihan: k.nomor_tagihan, adaBerkas: k.ukuran_berkas != null, sumber: k.sumber, namaPengirim: k.nama_pengirim,
     tanggalTransfer: k.tanggal_transfer, nominal: Number(k.nominal_transfer), catatan: k.catatan, status: k.status, alasan: k.alasan_penolakan,
   });
+  const bisaKoreksi = (t: { nominal_transaksi: number }) => bisaKeuangan && p.status_pendaftaran === "aktif" && t.nominal_transaksi > 0;
+  const adaAksiTagihan = bisaKeuangan && tg.rows.some((t) => t.status !== "lunas" && p.status_pendaftaran === "aktif");
+  const adaAksiBuku = bb.rows.some((t) => bisaKoreksi(t) && !d.transaksi.some((x) => x.koreksi_dari === t.id));
   const lunasSemua = p.status_pendaftaran !== "menunggu_verifikasi" && d.tagihan.length > 0 && d.tagihan.every((t) => t.status === "lunas") && d.bill.sisa === 0;
   const pager = (h: { page: number; pages: number; total: number; per: number }, awalan: string, jangkar: string) => (
     <Pager basis={`/pendaftaran/${p.id}`} params={qs} page={h.page} pages={h.pages} total={h.total} per={h.per} awalan={awalan} jangkar={jangkar} />
@@ -121,7 +124,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
 
       <Section id="tagihan" title="Tagihan">
-        <Table head={["No.", "Jenis", "Periode", "Nominal", "Jatuh tempo", "Status", "Bukti", "Ref. transaksi", ...(bisaKeuangan ? ["Aksi"] : [])]} empty={!d.tagihan.length}>
+        {/* "Aksi" column only when some row on this page has a button, so it is never an empty column. */}
+        <Table head={["No.", "Jenis", "Periode", "Nominal", "Jatuh tempo", "Status", "Bukti", "Ref. transaksi", ...(adaAksiTagihan ? ["Aksi"] : [])]} empty={!d.tagihan.length}>
           {tg.rows.map((t) => {
             const b = buktiTagihan.get(Number(t.id));
             const terbuka = t.status !== "lunas" && p.status_pendaftaran === "aktif";
@@ -132,7 +136,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 <td><Badge value={ditolak ? "bukti_ditolak" : t.status_tampil} />{ditolak && b?.alasan && <div className="text-xs text-[#888]">{b.alasan}</div>}</td>
                 <td>{b ? <BuktiViewer info={b} /> : <span className="text-xs text-[#888]">-</span>}</td>
                 <td>{t.ref_transaksi ?? "-"}</td>
-                {bisaKeuangan && (
+                {adaAksiTagihan && (
                   <td className="w-px whitespace-nowrap"><div className="flex items-center gap-2">
                     {terbuka && <TandaiLunas tagihan={{ id: Number(t.id), nomor: t.nomor, nominal: Number(t.nominal) }} metode={metode} hariIni={d.hari_ini} bukti={b?.status === "menunggu_konfirmasi" ? b : null} />}
                     {terbuka && b?.status === "menunggu_konfirmasi" && <TolakBukti klaimId={b.klaimId} nomorTagihan={t.nomor} />}
@@ -163,7 +167,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       )}
 
       <Section id="buku-besar" title="Buku besar setoran">
-        <Table head={["No.", "Jenis", "Tgl bayar", "Nominal", "Saldo setelah", "Dikonfirmasi", "Ket.", ""]} empty={!d.transaksi.length}>
+        <Table head={["No.", "Jenis", "Tgl bayar", "Nominal", "Saldo setelah", "Dikonfirmasi", "Ket.", ...(adaAksiBuku ? ["Aksi"] : [])]} empty={!d.transaksi.length}>
           {bb.rows.map((t) => {
             const sudahDikoreksi = d.transaksi.some((x) => x.koreksi_dari === t.id);
             return (
@@ -172,8 +176,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   {t.nama_bukti && <a className="ml-2 text-xs underline" href={`/api/transaksi/${t.id}/bukti-transfer`} target="_blank" rel="noreferrer">Bukti transfer</a>}</td><td>{t.jenis}{t.sumber === "api" && <span className="ml-1 text-xs text-[#888]">(API)</span>}</td><td>{fmtTgl(t.tanggal_bayar)}</td>
                 <Uang v={t.nominal_transaksi} />
                 <Uang v={t.saldo_setelah} /><td>{fmtTgl(t.tanggal_konfirmasi)}<div className="text-xs text-[#888]">{t.admin_nama}</div></td>
-                <td>{t.keterangan ?? ""}</td>
-                <td>{bisaKeuangan && p.status_pendaftaran === "aktif" && t.nominal_transaksi > 0 && !sudahDikoreksi ? <KoreksiButton id={t.id} nomor={t.nomor} /> : sudahDikoreksi ? <span className="text-xs text-[#888]">dikoreksi</span> : null}</td>
+                <td>{t.keterangan ?? ""}{sudahDikoreksi && <span className="text-xs text-[#888]"> dikoreksi</span>}</td>
+                {adaAksiBuku && <td className="w-px whitespace-nowrap">{bisaKoreksi(t) && !d.transaksi.some((x) => x.koreksi_dari === t.id) && <KoreksiButton id={t.id} nomor={t.nomor} />}</td>}
               </tr>
             );
           })}

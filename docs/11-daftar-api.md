@@ -145,7 +145,7 @@ Kode E-xx mengikuti kontrak. Daftar memakai paginasi cursor (`limit` 1–50, `cu
 
 | Kode | Method | Path | Fungsi |
 |---|---|---|---|
-| E-01 | GET | `/api/v1/program` | Info program dan konfigurasi (termasuk saklar `fitur_klaim_aktif`, batas bukti `ukuran_maks_bukti_mb`=2 dan `tipe_bukti_diizinkan`=JPG/PNG, daftar bank lama). Tambahan 0022: `metode_pembayaran` = bentuk yang sama dengan `pembayaran.metode[]` untuk layar Instruksi saat tidak ada tagihan aktif (`nominal` null, metode tunai tanpa baris nomor tagihan). |
+| E-01 | GET | `/api/v1/program` | Info program dan konfigurasi (termasuk saklar `fitur_klaim_aktif`, batas bukti `ukuran_maks_bukti_mb`=2 dan `tipe_bukti_diizinkan`=JPG/PNG, daftar bank lama). `kanal_pembayaran[]` per kanal: `kode_kanal`, `nama_kanal`, `langkah_kanal`, `nama_bank`, `nama_rekening`, `nomor_rekening` (diisi di halaman Pembayaran panel; `null` untuk kanal tanpa rekening, mis. tunai). Tambahan 0022: `metode_pembayaran` = bentuk yang sama dengan `pembayaran.metode[]` untuk layar Instruksi saat tidak ada tagihan aktif (`nominal` null, metode tunai tanpa baris nomor tagihan). |
 | E-02 | GET | `/api/v1/packages` | Katalog paket dan tarif per faskes. Query: `kode_faskes`. |
 | E-03 | POST | `/api/v1/simulations` | Simulasi tabungan dari pilihan paket dan HPHT (DP, target, saran setoran). |
 | E-04 | POST | `/api/v1/enrollments` | Pasien mendaftar program. Mendukung `Idempotency-Key`. Wajib persetujuan dengan versi teks terbaru. |
