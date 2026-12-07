@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <HalamanDaftar ekspor="tagihan"
       judul="Tagihan" desc="Tagihan DP dan cicilan bulanan peserta. Bukti yang menunggu dicek di Konfirmasi setoran; kirim pengingat untuk tagihan yang belum dibayar."
       basis="/tagihan" cari="Cari no. tagihan, peserta" params={{ q, status }} data={data} kunci={(g) => g.id} kolom={kolom}
-      chip={{ name: "status", opsi: [["", "Semua"], ["belum_dibayar", "Belum dibayar"], ["menunggu_konfirmasi", "Menunggu konfirmasi"], ["lunas", "Lunas"]] }}
+      filter={[{ name: "status", semua: "Semua status", opsi: [["belum_dibayar", "Belum dibayar"], ["menunggu_konfirmasi", "Menunggu konfirmasi"], ["lunas", "Lunas"]] }]}
     />
   );
 }

@@ -1,7 +1,7 @@
 import { pool } from "@/lib/db";
 import type { JenisKanal } from "@/lib/format";
 import { ambilHalaman, cari, klausa, pilih, FILTER, paging, pages } from "@/lib/services/daftar";
-import { konfig, today } from "@/lib/services/pendaftaran";
+import { STATUS, konfig, today } from "@/lib/services/pendaftaran";
 
 export { FILTER };
 import { badgeInfo, type TagihanLite } from "@/lib/services/tabungan";
@@ -133,9 +133,14 @@ export async function daftarNotifikasi(opts: { q?: string; kategori?: string; pa
   });
 }
 
-export async function daftarAudit(opts: { q?: string; page?: number; per?: number; semua?: boolean }) {
+/** Distinct audit entities, for the Entitas filter dropdown (and its allowlist). */
+export async function entitasAudit() {
+  return (await pool.query("SELECT DISTINCT entitas FROM audit_log ORDER BY entitas")).rows.map((r) => r.entitas as string);
+}
+
+export async function daftarAudit(opts: { q?: string; entitas?: string; page?: number; per?: number; semua?: boolean }) {
   const args: unknown[] = [];
-  const w = klausa([cari(args, opts.q, ["l.aksi", "l.entitas", "a.nama"])]);
+  const w = klausa([cari(args, opts.q, ["l.aksi", "l.entitas", "a.nama"]), pilih(args, opts.entitas, await entitasAudit(), "l.entitas")]);
   return ambilHalaman<{ id: number; aksi: string; entitas: string; entitas_id: number | null; sesudah: unknown; dibuat_pada: string; admin_nama: string | null }>({
     dari: `audit_log l LEFT JOIN pengguna_admin a ON a.id = l.pengguna_id ${w}`, args, page: opts.page, per: opts.per, semua: opts.semua, urut: "l.id DESC",
     pilihan: "l.id, l.aksi, l.entitas, l.entitas_id, l.sesudah, l.dibuat_pada, a.nama AS admin_nama",
@@ -147,14 +152,12 @@ export async function daftarKonfigurasi() {
 }
 
 /** Patients are read-only master data (to be filled from the hospital/customer-app API). */
-export async function daftarPasien(opts: { q?: string; page?: number; per?: number; semua?: boolean }) {
+export async function daftarPasien(opts: { q?: string; status?: string; page?: number; per?: number; semua?: boolean }) {
   const { p, per, limit, offset } = paging(opts.page, opts.semua, opts.per);
   const args: unknown[] = [];
-  let w = "";
-  if (opts.q?.trim()) {
-    args.push(`%${opts.q.trim().replace(/[\\%_]/g, "\\$&")}%`);
-    w = "WHERE nama ILIKE $1 OR no_rm ILIKE $1 OR no_hp ILIKE $1";
-  }
+  // Status filter: a registration status of the latest registration, or "belum_mendaftar" (no registration yet).
+  const status = opts.status === "belum_mendaftar" ? "status_terakhir IS NULL" : pilih(args, opts.status, STATUS, "status_terakhir");
+  const w = klausa([cari(args, opts.q, ["nama", "no_rm", "no_hp"]), status]);
   const base = `
     SELECT p.no_rm, p.nama, p.no_hp, l.status_pendaftaran AS status_terakhir, l.id AS pendaftaran_id,
            COALESCE(c.jumlah, 0) AS jumlah, COALESCE(c.saldo, 0)::bigint AS total_saldo

@@ -149,6 +149,8 @@ describe("catalog (E-01, E-02, E-03)", () => {
     const pr = await svc.program();
     // MVP (0022): VA and gateway methods are off; transfer and cash stay. Without a rekening the transfer method is left out of metode_pembayaran.
     expect(pr.kanal_pembayaran.map((k) => k.kode_kanal).sort()).toEqual(["transfer_bank_manual", "tunai"]);
+    // No rekening filled in the test DB: every channel sends the account fields as null (tunai never has one).
+    expect(pr.kanal_pembayaran.every((k) => k.nama_bank === null && k.nama_rekening === null && k.nomor_rekening === null)).toBe(true);
     expect(pr.metode_pembayaran).toEqual([expect.objectContaining({ kode: "tunai", jenis: "tunai", nominal: null, detail: [], bukti: null })]);
     expect(pr.konfigurasi).toMatchObject({ persen_dp: 20, persen_target: 50, minggu_milestone: 28, setoran_min_terendah: 1_000_000 });
   });

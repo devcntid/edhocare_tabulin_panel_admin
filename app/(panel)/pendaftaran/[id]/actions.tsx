@@ -81,7 +81,7 @@ export function KoreksiButton({ id, nomor }: { id: number; nomor: string }) {
   const api = useApi();
   return (
     <ConfirmButton
-      galat={api.error} className="text-xs font-semibold text-red-600" label="Koreksi" danger confirmLabel="Koreksi setoran"
+      galat={api.error} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" label="Koreksi" danger confirmLabel="Koreksi setoran"
       title={`Koreksi setoran ${nomor}?`} message="Dibuat baris koreksi bernilai negatif; baris asli tidak diubah. Jika setoran ini melunasi tagihan, tagihan dibuka kembali."
       inputLabel="Alasan koreksi (wajib)" onConfirm={(alasan) => api.call(`/api/transaksi/${id}/koreksi`, { alasan })}
     />

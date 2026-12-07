@@ -2,7 +2,6 @@
  * Standard list page: header + search/filters + one table + pager, driven by a config.
  * The first column "#" is a running row number (continues across pages); it is not data. Server component; `sel` renderers may return JSX. Money/number columns are rendered with the shared <Uang>/<Angka> cells.
  */
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { CariInput, FilterBar, Halaman, PageHeader, Pilih } from "@/components/page";
 import { Angka, Pager, Table, Uang } from "@/components/table";
@@ -16,10 +15,7 @@ export type Kolom<T> =
 
 export type FilterPilih = { name: string; semua: string; opsi: readonly (readonly [string, string])[] };
 
-/** Quick status chips above the table (a link per value; "" = all). Keeps the search, resets the page. */
-export type Chip = { name: string; opsi: readonly (readonly [string, string])[] };
-
-export function HalamanDaftar<T>({ judul, desc, aksi, ekspor, cari, filter = [], chip, params, basis, data, kolom, kunci }: {
+export function HalamanDaftar<T>({ judul, desc, aksi, ekspor, cari, filter = [], params, basis, data, kolom, kunci }: {
   judul: string;
   desc?: ReactNode;
   aksi?: ReactNode;
@@ -28,7 +24,6 @@ export function HalamanDaftar<T>({ judul, desc, aksi, ekspor, cari, filter = [],
   /** Placeholder of the search box; omit for lists without search. */
   cari?: string;
   filter?: FilterPilih[];
-  chip?: Chip;
   /** Current values of `q` and every filter name (from the URL). */
   params: Record<string, string>;
   /** Page path, e.g. "/tagihan". */
@@ -46,18 +41,6 @@ export function HalamanDaftar<T>({ judul, desc, aksi, ekspor, cari, filter = [],
           {cari && <CariInput defaultValue={params.q ?? ""} placeholder={cari} />}
           {filter.map((f) => <Pilih key={f.name} name={f.name} defaultValue={params[f.name] ?? ""} semua={f.semua} opsi={f.opsi} />)}
         </FilterBar>
-      )}
-      {chip && (
-        <nav aria-label="Filter status" className="flex flex-wrap gap-2">
-          {chip.opsi.map(([v, l]) => {
-            const aktif = (params[chip.name] ?? "") === v;
-            const q = new URLSearchParams(Object.entries({ ...params, [chip.name]: v }).filter(([, x]) => x)).toString();
-            return (
-              <Link key={v || "semua"} href={q ? `${basis}?${q}` : basis} aria-current={aktif ? "true" : undefined}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold ${aktif ? "border-[var(--primary)] bg-[var(--primary)] text-white" : "border-[#cfdde8] bg-white text-[#40505c] hover:bg-[#f1f6fa]"}`}>{l}</Link>
-            );
-          })}
-        </nav>
       )}
       <div>
         <Table head={["#", ...kolom.map((k) => k.judul)]} empty={!data.rows.length} filtered={!!query} resetHref={basis}

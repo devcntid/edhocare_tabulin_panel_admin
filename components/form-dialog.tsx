@@ -13,6 +13,10 @@ type Props = {
   simpan?: string;
   galat?: string | null;
   busy?: boolean;
+  /** Keeps the save button disabled (e.g. form incomplete). */
+  simpanNonaktif?: boolean;
+  /** Dialog width: "lebar" for long forms (default is narrow). */
+  lebar?: boolean;
   /** Return true when saved; the dialog then closes. */
   onSubmit: () => Promise<boolean>;
   /** Called whenever the dialog closes without saving, so the caller can reset its fields. */
@@ -21,7 +25,7 @@ type Props = {
 };
 
 /** Standard modal form for create/edit. Fields go in as children (use <Field>). Esc and Batal close it without saving. */
-export function FormDialog({ tombol, gaya = "utama", judul, desc, simpan = "Simpan", galat, busy, onSubmit, onBatal, children }: Props) {
+export function FormDialog({ tombol, gaya = "utama", judul, desc, simpan = "Simpan", galat, busy, simpanNonaktif, lebar, onSubmit, onBatal, children }: Props) {
   const [buka, setBuka] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
   const batalRef = useRef(onBatal);
@@ -45,7 +49,7 @@ export function FormDialog({ tombol, gaya = "utama", judul, desc, simpan = "Simp
           <form
             ref={ref}
             role="dialog" aria-modal="true" aria-label={judul}
-            className="w-full max-w-lg whitespace-normal rounded-2xl bg-white shadow-xl"
+            className={`my-auto w-full ${lebar ? "max-w-3xl" : "max-w-lg"} whitespace-normal rounded-2xl bg-white shadow-xl`}
             onSubmit={async (e) => { e.preventDefault(); if (await onSubmit()) setBuka(false); }}
           >
             <div className="border-b border-[#eee] px-6 py-4">
@@ -58,7 +62,7 @@ export function FormDialog({ tombol, gaya = "utama", judul, desc, simpan = "Simp
             </div>
             <div className="flex justify-end gap-2 border-t border-[#eee] px-6 py-4">
               <button type="button" className={btnSecondary} disabled={busy} onClick={tutup}>Batal</button>
-              <button className={btnPrimary} disabled={busy}>{busy ? "Menyimpan…" : simpan}</button>
+              <button className={btnPrimary} disabled={busy || simpanNonaktif}>{busy ? "Menyimpan…" : simpan}</button>
             </div>
           </form>
         </div>
