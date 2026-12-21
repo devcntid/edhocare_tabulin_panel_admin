@@ -42,7 +42,7 @@ beforeAll(async () => {
   const hpht = tab.addDays((await db.query("SELECT today_jkt()::text AS d")).rows[0].d, -70);
   const e = await app.daftarApp(pasien("RM-1"), {
     kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp: "081200000001",
-    persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+    persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
   }, null);
   await db.query("SELECT setujui_pendaftaran($1,$2)", [e.id_pendaftaran, admin]);
   await db.query("SELECT pasang_va($1,'8800000000000001',$2)", [e.id_pendaftaran, admin]);
@@ -135,7 +135,7 @@ describe("VA tetap per pasien (MIDTRANS_VA_PREFIX)", () => {
     const hpht = tab.addDays((await db.query("SELECT today_jkt()::text AS d")).rows[0].d, -70);
     const e = await app.daftarApp(pasien("RM-3"), {
       kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp: "081200000001",
-      persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+      persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
     }, null);
     await db.query("SELECT setujui_pendaftaran($1,$2)", [e.id_pendaftaran, admin]);
     await db.query("SELECT pasang_va($1,'5665200000000001',$2)", [e.id_pendaftaran, admin]);
@@ -155,6 +155,7 @@ describe("VA tetap per pasien (MIDTRANS_VA_PREFIX)", () => {
   }
 
   it("builds the default VA from the prefix, or leaves it to the database without one", async () => {
+    delete process.env.MIDTRANS_VA_PREFIX;
     expect(await gw.vaBawaan()).toBeNull();
     process.env.MIDTRANS_VA_PREFIX = "56652";
     expect(await gw.vaBawaan()).toMatch(/^56652\d{11}$/);

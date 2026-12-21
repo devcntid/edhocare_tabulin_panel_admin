@@ -19,7 +19,7 @@ async function daftar(rm: string) {
   await db.query("INSERT INTO pasien (no_rm,nama,no_hp) VALUES ($1,$2,'081200000001') ON CONFLICT DO NOTHING", [rm, `Pasien ${rm}`]);
   const e = await app.daftarApp(pasien(rm), {
     kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp: "081200000001",
-    persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+    persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
   }, null);
   const id = Number(e.id_pendaftaran);
   await db.query("SELECT setujui_pendaftaran($1,$2)", [id, admin]);

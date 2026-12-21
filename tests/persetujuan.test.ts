@@ -32,9 +32,10 @@ beforeAll(async () => {
 afterAll(async () => { await db.end(); });
 
 describe("teks persetujuan", () => {
-  it("E-01 serves v1 from the database as paragraphs", async () => {
+  it("E-01 serves the active consent version from the database as paragraphs", async () => {
     const p = await app.program();
-    expect(p.versi_persetujuan).toBe("v1");
+    expect(p.versi_persetujuan).toBe("v2");
+    expect(p.teks_persetujuan).toContain("paling lambat 2 hari kerja setelah bukti lengkap");
     expect(p.paragraf_persetujuan.length).toBe(5);
     expect(p.teks_persetujuan).toContain("transfer bank atau tunai di kasir RS");
     expect(p.teks_persetujuan).not.toContain("[ISI");
@@ -48,12 +49,12 @@ describe("teks persetujuan", () => {
   });
 
   it("saving bumps the version, keeps history, and E-04 with the old version gets 409", async () => {
-    expect(await setuju.ubahPersetujuan({ paragraf: ["Paragraf satu.", "", "Paragraf dua."], catatan: "Surat legal 01" }, admin)).toEqual({ versi: "v2" });
+    expect(await setuju.ubahPersetujuan({ paragraf: ["Paragraf satu.", "", "Paragraf dua."], catatan: "Surat legal 01" }, admin)).toEqual({ versi: "v3" });
     const p = await app.program();
-    expect(p.versi_persetujuan).toBe("v2");
+    expect(p.versi_persetujuan).toBe("v3");
     expect(p.paragraf_persetujuan).toEqual(["Paragraf satu.", "Paragraf dua."]);
     const riwayat = await setuju.riwayatPersetujuan();
-    expect(riwayat.map((r) => r.versi)).toEqual(["v2", "v1"]);
+    expect(riwayat.map((r) => r.versi)).toEqual(["v3", "v2", "v1"]);
     expect(riwayat[0]).toMatchObject({ catatan: "Surat legal 01", admin_nama: "S" });
     expect(Number((await db.query("SELECT count(*) FROM audit_log WHERE aksi = 'ubah_persetujuan'")).rows[0].count)).toBe(1);
 
@@ -64,9 +65,9 @@ describe("teks persetujuan", () => {
       persetujuan_disetujui: true, versi_persetujuan: versi, jenis_rencana: "minimum",
     });
     const pas = { no_rm: "RM-S", nama: "Pasien S", no_hp: "081200000001" };
-    expect(await galat(app.daftarApp(pas, body("v1"), null))).toMatchObject({ status: 409, code: "VERSI_PERSETUJUAN_BERUBAH" });
-    const e = await app.daftarApp(pas, body("v2"), null);
-    expect(e.versi_persetujuan).toBe("v2");
+    expect(await galat(app.daftarApp(pas, body("v2"), null))).toMatchObject({ status: 409, code: "VERSI_PERSETUJUAN_BERUBAH" });
+    const e = await app.daftarApp(pas, body("v3"), null);
+    expect(e.versi_persetujuan).toBe("v3");
   });
 
   it("rows are append-only", async () => {

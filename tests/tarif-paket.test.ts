@@ -54,7 +54,7 @@ afterAll(async () => {
 describe("tarif paket (cara x kelas per faskes)", () => {
   it("lists every combination with its effective tariff and source", async () => {
     const d = await m.daftarTarifPaket();
-    expect(d).toHaveLength(24);
+    expect(d).toHaveLength(32);
     const t = d.find((x) => x.cara_id === caraId && x.kelas_id === kelasId)!;
     for (const f of faskes) {
       expect(t.tarif[f]).toBe(15_000_000);
@@ -112,7 +112,7 @@ describe("tarif paket (cara x kelas per faskes)", () => {
     await tx((c) => m.simpanTarifPaket(c, caraId, kelasId, Object.fromEntries(faskes.map((f) => [String(f), 16_000_000]))));
     const e = await app.daftarApp({ no_rm: "RM-T1", nama: "Pasien T1", no_hp: "081200000001" }, {
       kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht: tab.addDays(hariIni, -70), no_hp: "081200000001",
-      persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+      persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
     }, null);
     await tx((c) => m.simpanTarifPaket(c, caraId, kelasId, Object.fromEntries(faskes.map((f) => [String(f), 19_000_000]))));
     const t = Number((await db.query("SELECT tarif_total FROM pendaftaran WHERE id = $1", [e.id_pendaftaran])).rows[0].tarif_total);

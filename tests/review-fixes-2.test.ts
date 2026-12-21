@@ -16,12 +16,12 @@ let pend: Pend, app: App, db: Client, admin: number, hpht: string, fid: number;
 const galat = async (p: Promise<unknown>) => p.then(() => null, async (e) => (await import("@/lib/api")).toApiError(e));
 const form = (o: Record<string, unknown> = {}) => ({
   no_rm: "RM-A", nama: "Siti Aminah", no_hp: "081234567890", faskes_id: fid, cara_persalinan: "Partus Normal", kelas_kamar: "Kelas 1",
-  jenis_rencana: "disarankan", hpht, persetujuan_disetujui: true, versi_persetujuan: "v1", ...o,
+  jenis_rencana: "disarankan", hpht, persetujuan_disetujui: true, versi_persetujuan: "v2", ...o,
 });
 const buat = async (o: Record<string, unknown> = {}) => pend.buat(pend.buatSchema.parse(form(o)), admin);
 const daftar = (rm: string, no_hp = "081200000001", kunci: string | null = null, nama = `Pasien ${rm}`) => app.daftarApp({ no_rm: rm, nama, no_hp: null }, {
   kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp,
-  persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+  persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
 }, kunci);
 
 beforeAll(async () => {
@@ -173,6 +173,6 @@ describe("consent version lock", () => {
       await simpan;
       expect(selesai).toBe(true);
     } finally { c.release(); }
-    expect((await db.query("SELECT persetujuan_versi FROM pendaftaran WHERE no_rm = 'RM-L1'")).rows[0].persetujuan_versi).toBe("v1");
+    expect((await db.query("SELECT persetujuan_versi FROM pendaftaran WHERE no_rm = 'RM-L1'")).rows[0].persetujuan_versi).toBe("v2");
   });
 });

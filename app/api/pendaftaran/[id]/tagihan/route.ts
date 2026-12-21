@@ -16,6 +16,8 @@ export const POST = handler<IdCtx>("keuangan", async (req, user, ctx) => {
   if (!d.tagihan_baru) throw new ApiError(409, "STATUS_TIDAK_VALID", "Pendaftaran belum aktif.");
   const per = periode ?? d.tagihan_baru.periode;
   const cfg = await konfig();
-  const nominal = nominalTagihan(d.pendaftaran, d.pendaftaran.jenis_rencana, per, d.pendaftaran.saldo, d.tagihan, cfg.hari);
-  return panggil("terbitkan_tagihan_bulanan", [id, per, nominal, user.id]);
+  const nominal = d.tagihan_baru.nominal || nominalTagihan(d.pendaftaran, d.pendaftaran.jenis_rencana, per, d.pendaftaran.saldo, d.tagihan, cfg.hari);
+  if (nominal <= 0) throw new ApiError(409, "STATUS_TIDAK_VALID", "Tidak ada tagihan bulanan yang perlu diterbitkan.");
+  const tempo = "jatuh_tempo" in d.tagihan_baru ? d.tagihan_baru.jatuh_tempo ?? null : null;
+  return panggil("terbitkan_tagihan_bulanan", tempo ? [id, per, nominal, user.id, tempo] : [id, per, nominal, user.id]);
 });

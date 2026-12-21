@@ -14,7 +14,7 @@ let svc: Svc, tab: Tab, db: Client, admin: number, hpht: string;
 const pasien = (no_rm: string) => ({ no_rm, nama: `Pasien ${no_rm}`, no_hp: "081200000001" });
 const body = (o: object = {}) => ({
   kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp: "081200000001",
-  persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum", ...o,
+  persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum", ...o,
 });
 // What the HTTP layer would answer: services throw ApiError or ZodError, appHandler maps both through toApiError.
 const galat = async (p: Promise<unknown>) => p.then(() => null, async (e) => (await import("@/lib/api")).toApiError(e));
@@ -142,7 +142,7 @@ describe("devices (E-10, E-14)", () => {
 describe("catalog (E-01, E-02, E-03)", () => {
   it("lists faskes x cara x kelas packages with contract codes and the payment channel instructions", async () => {
     const k = await svc.paketKatalog();
-    expect(k.paket).toHaveLength(2 * 3 * 8);
+    expect(k.paket).toHaveLength(2 * 3 * 8 + 2 * 4);
     expect(k.paket.find((p) => p.kode_faskes === "BDG" && p.kode_cara_persalinan === "partus_normal" && p.kode_kelas_kamar === "kelas_1")).toMatchObject({ tarif_total: 15_000_000, dp: 3_000_000, tier: "essential" });
     expect((await svc.paketKatalog("CJR")).paket.every((p) => p.kode_faskes === "CJR")).toBe(true);
     expect(k.cara_persalinan.map((c) => c.kode_cara_persalinan)).toContain("caesar_eracs");

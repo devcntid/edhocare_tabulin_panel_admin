@@ -16,7 +16,7 @@ let pend: Pend, app: App, db: Client, admin: number, hpht: string;
 const galat = async (p: Promise<unknown>) => p.then(() => null, async (e) => (await import("@/lib/api")).toApiError(e));
 const form = (o: Record<string, unknown> = {}) => ({
   no_rm: "RM-A", nama: "Siti Aminah", no_hp: "081234567890", faskes_id: 0, cara_persalinan: "Partus Normal", kelas_kamar: "Kelas 1",
-  jenis_rencana: "disarankan", hpht, persetujuan_disetujui: true, versi_persetujuan: "v1", ...o,
+  jenis_rencana: "disarankan", hpht, persetujuan_disetujui: true, versi_persetujuan: "v2", ...o,
 });
 const buat = async (o: Record<string, unknown> = {}) => pend.buat(pend.buatSchema.parse(form(o)), admin);
 const lihat = (rm: string, nama = "Siti Aminah", no_hp: string | null = null) => ({ no_rm: rm, nama, no_hp });
@@ -46,7 +46,7 @@ describe("admin registration (phase 5)", () => {
     const { id } = await buat({ faskes_id: fid });
     expect((await db.query("SELECT nama, no_hp FROM pasien WHERE no_rm = 'RM-A'")).rows[0]).toEqual({ nama: "Siti Aminah", no_hp: "081234567890" });
     const r = (await db.query("SELECT jenis_rencana, jumlah_cicilan, persetujuan_versi, persetujuan_sumber, persetujuan_admin_id, persetujuan_pada, no_hp, status_pendaftaran FROM pendaftaran WHERE id = $1", [id])).rows[0];
-    expect(r).toMatchObject({ jenis_rencana: "disarankan", jumlah_cicilan: null, persetujuan_versi: "v1", persetujuan_sumber: "admin", persetujuan_admin_id: admin, no_hp: "081234567890", status_pendaftaran: "menunggu_verifikasi" });
+    expect(r).toMatchObject({ jenis_rencana: "disarankan", jumlah_cicilan: null, persetujuan_versi: "v2", persetujuan_sumber: "admin", persetujuan_admin_id: admin, no_hp: "081234567890", status_pendaftaran: "menunggu_verifikasi" });
     expect(Number.isNaN(Date.parse(r.persetujuan_pada))).toBe(false);
     expect((await db.query("SELECT 1 FROM audit_log WHERE aksi = 'buat' AND entitas = 'pasien'")).rowCount).toBe(1);
   });
@@ -83,10 +83,10 @@ describe("admin registration (phase 5)", () => {
     expect((await db.query("SELECT 1 FROM pasien WHERE no_rm LIKE 'RM-C%'")).rowCount).toBe(0);
     expect(await impor.imporPendaftaran(csv, { adminId: admin, periksa: true })).toMatchObject({ valid: 2, dibuat: 0, galat: [] });
     expect(await galat(impor.imporPendaftaran(csv, { adminId: admin, periksa: false, versiPersetujuan: "v0" }))).toMatchObject({ status: 409 });
-    expect(await impor.imporPendaftaran(csv, { adminId: admin, periksa: false, versiPersetujuan: "v1" })).toMatchObject({ dibuat: 2, galat: [] });
+    expect(await impor.imporPendaftaran(csv, { adminId: admin, periksa: false, versiPersetujuan: "v2" })).toMatchObject({ dibuat: 2, galat: [] });
     const rows = (await db.query("SELECT jenis_rencana, jumlah_cicilan, persetujuan_versi, persetujuan_sumber, persetujuan_admin_id, persetujuan_pada FROM pendaftaran WHERE no_rm LIKE 'RM-C%' ORDER BY no_rm")).rows;
     expect(rows.map((r) => r.jenis_rencana)).toEqual(["minimum", "disarankan"]);
-    for (const r of rows) expect(r).toMatchObject({ jumlah_cicilan: null, persetujuan_versi: "v1", persetujuan_sumber: "admin", persetujuan_admin_id: admin });
+    for (const r of rows) expect(r).toMatchObject({ jumlah_cicilan: null, persetujuan_versi: "v2", persetujuan_sumber: "admin", persetujuan_admin_id: admin });
     expect(rows[0].persetujuan_pada).toBe(rows[1].persetujuan_pada);
     expect((await db.query("SELECT nama FROM pasien WHERE no_rm = 'RM-C1'")).rows[0].nama).toBe("Budi");
   });
@@ -94,7 +94,7 @@ describe("admin registration (phase 5)", () => {
   it("an app registration records source 'app' with no admin", async () => {
     await app.daftarApp({ no_rm: "RM-APP", nama: "Pasien App", no_hp: "081200000002" } as never, {
       kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht, no_hp: "081200000002",
-      persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "disarankan",
+      persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "disarankan",
     }, null);
     expect((await db.query("SELECT persetujuan_sumber, persetujuan_admin_id FROM pendaftaran WHERE no_rm = 'RM-APP'")).rows[0]).toEqual({ persetujuan_sumber: "app", persetujuan_admin_id: null });
   });

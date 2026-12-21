@@ -29,7 +29,7 @@ async function aktif(rm: string) {
   const tab = await import("@/lib/services/tabungan");
   const e = await app.daftarApp(pasien(rm), {
     kode_faskes: "BDG", kode_cara_persalinan: "partus_normal", kode_kelas_kamar: "kelas_1", hpht: tab.addDays(hariIni, -70), no_hp: "081200000001",
-    persetujuan_disetujui: true, versi_persetujuan: "v1", jenis_rencana: "minimum",
+    persetujuan_disetujui: true, versi_persetujuan: "v2", jenis_rencana: "minimum",
   }, null);
   const pid = Number(e.id_pendaftaran);
   await db.query("SELECT setujui_pendaftaran($1,$2)", [pid, admin]);
