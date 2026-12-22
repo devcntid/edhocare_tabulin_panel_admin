@@ -51,9 +51,10 @@ BEGIN
   PERFORM pg_temp.gagal('pay lunas bill again', 'TAGIHAN_SUDAH_LUNAS', format('SELECT konfirmasi_setoran(%s, today_jkt() - 1, 2300000, %s, %s)', pid, dp_id, a));
 
   -- monthly bill
-  PERFORM pg_temp.gagal('below minimum', 'NOMINAL_TIDAK_VALID', format('SELECT terbitkan_tagihan_bulanan(%s, to_char(today_jkt() + 31, ''YYYY-MM''), 500000, %s)', pid, a));
+  PERFORM pg_temp.gagal('zero monthly amount', 'NOMINAL_TIDAK_VALID', format('SELECT terbitkan_tagihan_bulanan(%s, to_char(today_jkt() + 31, ''YYYY-MM''), 0, %s)', pid, a));
   PERFORM pg_temp.gagal('same period as DP', 'PERIODE_TIDAK_VALID', format('SELECT terbitkan_tagihan_bulanan(%s, to_char(today_jkt(), ''YYYY-MM''), 1000000, %s)', pid, a));
-  g := terbitkan_tagihan_bulanan(pid, to_char(date_trunc('month', today_jkt()) + interval '1 month', 'YYYY-MM'), 1000000, a);
+  -- 500.000 is below the old room-class floor; the PO formula allows it.
+  g := terbitkan_tagihan_bulanan(pid, to_char(date_trunc('month', today_jkt()) + interval '1 month', 'YYYY-MM'), 500000, a);
   PERFORM pg_temp.gagal('duplicate period', 'TAGIHAN_SUDAH_ADA', format('SELECT terbitkan_tagihan_bulanan(%s, %L, 1000000, %s)', pid, g.periode, a));
   t := konfirmasi_setoran(pid, today_jkt() - 1, 1500000, g.id, a);
   PERFORM pg_temp.ok('bulanan + tambahan', t.jenis = 'Setoran bulanan + tambahan' AND t.saldo_setelah = 3800000);

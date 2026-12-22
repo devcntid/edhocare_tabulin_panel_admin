@@ -7,7 +7,7 @@ import { HP_VALID, normalisasiHp } from "@/lib/telepon";
 import { fmtTgl } from "@/lib/format";
 import { daftarMaster, daftarTarifPaket, paketUntuk, tarifPaket } from "@/lib/services/master";
 import { persetujuanAktif } from "@/lib/services/persetujuan";
-import { badgeInfo, daysBetween, hitungPaket, nominalTagihan, periodeDefault, type PaketInfo, type Rencana, type TagihanLite } from "@/lib/services/tabungan";
+import { badgeInfo, daysBetween, hitungPaket, nextPeriode, nominalTagihan, periodeDefault, periodeOf, periodsAfter, tagihanLite, type PaketInfo, type Rencana, type TagihanLite } from "@/lib/services/tabungan";
 
 export const STATUS = ["menunggu_verifikasi", "va_disiapkan", "aktif", "selesai", "ditolak", "kedaluwarsa"] as const;
 export { PAGE_SIZE, PER_HALAMAN, perValid };
@@ -85,20 +85,34 @@ export async function detail(id: number) {
     pool.query("SELECT * FROM v_bill WHERE pendaftaran_id = $1", [id]),
   ]);
   const paket: PaketInfo = p;
-  const lite: TagihanLite[] = tagihan.rows.map((t) => ({ ...t, status: t.status_tampil === "menunggu_konfirmasi" ? "menunggu_konfirmasi" : t.status }));
+  const lite: TagihanLite[] = tagihanLite(tagihan.rows);
   const usiaHari = daysBetween(p.hpht, hariIni);
   const status = p.status_pendaftaran === "aktif" ? badgeInfo(paket, p.jenis_rencana, p.saldo, lite, hariIni, cfg.hari, cfg.toleransi) : null;
   const periodeBaru = periodeDefault(hariIni, cfg.hari);
   // With an installment schedule the next bill is the first installment not yet issued; legacy registrations use the monthly rule.
   const berikut = (jadwal.rows as JadwalBaris[]).find((j) => !j.tagihan_id);
-  const tagihanBaru = p.status_pendaftaran !== "aktif" ? null
+  const targetTercapai = p.saldo >= p.target_50 || p.dp >= p.target_50;
+  const sisaPeriode = periodsAfter(hariIni, p.tanggal_milestone, cfg.hari);
+  const nominalBaru = nominalTagihan(paket, p.jenis_rencana as Rencana, periodeBaru, p.saldo, lite, cfg.hari);
+  const periodeCatchUp = (() => {
+    let per = periodeOf(p.tanggal_milestone);
+    while (tagihan.rows.some((t) => t.periode === per)) per = nextPeriode(per);
+    return per;
+  })();
+  const catchUp = !targetTercapai && sisaPeriode.length === 0 && hariIni <= p.tanggal_milestone
+    ? { periode: periodeCatchUp, nominal: Math.max(0, p.target_50 - p.saldo - lite.filter((t) => t.status !== "lunas").reduce((s, t) => s + t.nominal, 0)), jatuh_tempo: p.tanggal_milestone }
+    : null;
+  const tagihanBaru = p.status_pendaftaran !== "aktif" || targetTercapai ? null
     : p.jumlah_cicilan ? (berikut ? { periode: berikut.periode, nominal: berikut.nominal } : null)
-    : lite.some((t) => t.periode === periodeBaru) ? null
-    : { periode: periodeBaru, nominal: nominalTagihan(paket, p.jenis_rencana as Rencana, periodeBaru, p.saldo, lite, cfg.hari) };
+    : catchUp && catchUp.nominal > 0 ? catchUp
+    : lite.some((t) => t.periode === periodeBaru) || nominalBaru <= 0 ? null
+    : { periode: periodeBaru, nominal: nominalBaru };
   // Why "Terbitkan tagihan" is unavailable (shown disabled instead of hidden): the period is taken, or the schedule is complete.
   const dibuka = `${periodeBaru}-${String(cfg.hari + 1).padStart(2, "0")}`;
   const tagihanBaruAlasan = p.status_pendaftaran !== "aktif" || tagihanBaru ? null
     : p.jumlah_cicilan ? "Semua termin cicilan sudah diterbitkan."
+    : p.saldo >= p.target_50 ? "Target 50% sudah tercapai. Tagihan bulanan tidak diterbitkan lagi."
+    : p.dp >= p.target_50 ? "Pendaftar usia ≥28 minggu: hanya tagihan DP 50%, tanpa cicilan bulanan."
     : `Tagihan periode ${periodeBaru} sudah terbit. Tagihan berikutnya dapat diterbitkan mulai ${fmtTgl(dibuka)}.`;
   return {
     pendaftaran: p, tagihan: tagihan.rows, transaksi: transaksi.rows, notifikasi: notifikasi.rows, audit: audit.rows,
@@ -165,7 +179,7 @@ export async function siapkan(input: z.infer<typeof buatSchema>) {
   if (total == null) throw gagalField({ faskes_id: "Harga belum diatur untuk faskes ini." });
   const paket = (await paketUntuk(input.cara_persalinan, input.kelas_kamar))!;
   const pk = { tarif_total: total, setoran_min_bulanan: Number(paket.setoran_min_bulanan) };
-  const n = hitungPaket(Number(pk.tarif_total), input.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu);
+  const n = hitungPaket(Number(pk.tarif_total), input.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu, hariIni);
   return { input, pasien, paketId: paket.id as number, pk, n };
 }
 

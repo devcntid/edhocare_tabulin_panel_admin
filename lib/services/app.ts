@@ -128,12 +128,13 @@ export async function simulasiApp(raw: unknown) {
   cekHpht(b.hpht, hariIni, cfg.batasUsia);
   const tarif = s.tarif_total;
   const min = s.kelas.setoran_min_bulanan;
-  const n = hitungPaket(tarif, b.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu);
+  const n = hitungPaket(tarif, b.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu, hariIni);
+  const sim = simulasi({ tarif_total: tarif, setoran_min_bulanan: min, ...n }, b.hpht, hariIni, cfg.hari);
   return {
     ...echo(s), hpht: b.hpht,
-    tarif_total: tarif, dp: n.dp, target_50: n.target_50, setoran_min_bulanan: min,
+    tarif_total: tarif, dp: n.dp, target_50: n.target_50, setoran_min_bulanan: sim.saran_setoran_bulanan ?? 0,
     tanggal_milestone: n.tanggal_milestone, perkiraan_hpl: n.perkiraan_hpl,
-    ...simulasi({ tarif_total: tarif, setoran_min_bulanan: min, ...n }, b.hpht, hariIni, cfg.hari),
+    ...sim,
     dihitung_pada: new Date().toISOString(),
   };
 }
@@ -180,7 +181,7 @@ export async function daftarApp(pasien: PasienApp, raw: unknown, kunci: string |
   if (b.versi_persetujuan !== (await persetujuanAktif()).versi) throw new ApiError(409, "VERSI_PERSETUJUAN_BERUBAH", "Teks persetujuan telah diperbarui. Muat ulang dan setujui kembali.");
   const [s, cfg, hariIni] = await Promise.all([pilih(b), konfig(), today()]);
   cekHpht(b.hpht, hariIni, cfg.batasUsia);
-  const n = hitungPaket(s.tarif_total, b.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu);
+  const n = hitungPaket(s.tarif_total, b.hpht, cfg.dpPersen, cfg.targetPersen, cfg.milestoneMinggu, cfg.hplMinggu, hariIni);
   const paket = (await paketUntuk(s.cara, s.kelas.nama))!;
   const c = await pool.connect();
   try {
@@ -260,6 +261,7 @@ export async function pendaftaranSaya(pasien: PasienApp) {
     status_tabungan: d.status?.badge ?? null,
     proyeksi_saldo_milestone: d.status?.proyeksi_saldo_milestone ?? null, proyeksi_kekurangan_milestone: d.status?.proyeksi_kekurangan_milestone ?? null,
     rencana_kumulatif: d.status?.rencana_kumulatif ?? null, selisih_rencana: d.status?.selisih_rencana ?? null,
+    setoran_min_bulanan: d.tagihan_baru?.nominal ?? 0,
     tagihan_aktif: aktif ? (await denganPembayaran([{ ...aktif, status_pendaftaran: p.status_pendaftaran, no_va: p.no_va, nama_va: p.nama_va, bank_va: p.bank_va }]))[0] : null,
     // DFT-38/39: shown on the "Tabungan selesai" screen (U-12).
     total_setoran: p.status_pendaftaran === "selesai" ? (p.total_setoran == null ? null : Number(p.total_setoran)) : null,

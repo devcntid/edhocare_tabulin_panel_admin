@@ -4,7 +4,7 @@ import { ambilHalaman, cari, klausa, pilih, FILTER, paging, pages } from "@/lib/
 import { STATUS, konfig, today } from "@/lib/services/pendaftaran";
 
 export { FILTER };
-import { badgeInfo, type TagihanLite } from "@/lib/services/tabungan";
+import { badgeInfo, tagihanLite, type TagihanLite } from "@/lib/services/tabungan";
 
 export type NotifAdmin = { kunci: string; label: string; jumlah: number; href: string };
 
@@ -31,7 +31,7 @@ export async function dasbor() {
     pool.query("SELECT v.*, f.nama AS faskes FROM v_pendaftaran_ringkas v JOIN faskes f ON f.id = v.faskes_id WHERE v.status_pendaftaran = 'aktif'"),
     pool.query(
       `SELECT g.*, p.nama, p.nomor AS nomor_pendaftaran FROM v_tagihan_status g JOIN pendaftaran_aktif p ON p.id = g.pendaftaran_id
-       WHERE p.status_pendaftaran = 'aktif' AND g.status = 'belum_dibayar'`),
+       WHERE p.status_pendaftaran = 'aktif'`),
     konfig(),
     today(),
     pool.query("SELECT COALESCE(sum(nominal_transaksi),0)::bigint AS total FROM transaksi WHERE pendaftaran_id IN (SELECT id FROM pendaftaran_aktif) AND date_trunc('month', tanggal_bayar) = date_trunc('month', today_jkt())"),
@@ -74,7 +74,7 @@ export async function dasbor() {
     "SELECT count(*)::int AS n FROM klaim_pembayaran k JOIN pendaftaran_aktif p ON p.id = k.pendaftaran_id WHERE k.status = 'menunggu_konfirmasi' AND p.status_pendaftaran = 'aktif'")).rows[0].n as number;
   const perStatus = Object.fromEntries(hitung.rows.map((r) => [r.s, r.n])) as Record<string, number>;
   const byPend = new Map<number, TagihanLite[]>();
-  for (const t of tagihan.rows) byPend.set(t.pendaftaran_id, [...(byPend.get(t.pendaftaran_id) ?? []), t]);
+  for (const t of tagihan.rows) byPend.set(t.pendaftaran_id, [...(byPend.get(t.pendaftaran_id) ?? []), ...tagihanLite([t])]);
   const tertinggal = [];
   const kondisi = { sesuai_jalur: 0, tertinggal: 0, tercapai: 0 };
   for (const p of aktif.rows) {

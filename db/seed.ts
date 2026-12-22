@@ -24,7 +24,7 @@ const PERSONAS: Persona[] = [
   { nama: "Ayu Pratiwi", rm: "00-99-06", hp: "081200000006", faskes: "BDG", kelas: "Kelas 1", cara: "Caesar Konvensional", hphtAgo: 70, alur: "aktif", setoran: [7000000] },
   { nama: "Dewi Kartika", rm: "00-99-07", hp: "081200000007", faskes: "CJR", kelas: "VIP B", cara: "Caesar ERACS", hphtAgo: 75, cicilan: 8, alur: "aktif", setoran: [9400000] },
   { nama: "Nina Safitri", rm: "00-99-08", hp: "081200000008", faskes: "BDG", kelas: "Suite", cara: "Caesar Konvensional", hphtAgo: 90, alur: "aktif", setoran: [10800000, 5000000, 5000000, 5000000] },
-  { nama: "Sari Dewanti", rm: "00-99-09", hp: "081200000009", faskes: "BDG", kelas: "Kelas 3", cara: "Partus Normal", hphtAgo: 200, alur: "selesai", setoran: [2300000, 1000000, 1000000, 2000000, 2000000, 1600000, 1600000] },
+  { nama: "Sari Dewanti", rm: "00-99-09", hp: "081200000009", faskes: "BDG", kelas: "Kelas 3", cara: "Partus Normal", hphtAgo: 200, alur: "selesai", setoran: [5750000, 1000000, 1000000, 2000000, 2000000, 1600000] },
 ];
 
 const PASIEN_TAMBAHAN = [
@@ -73,7 +73,9 @@ async function main() {
       const pk = (await db.query(
         "SELECT id, setoran_min_bulanan, tarif_paket($3, cara_persalinan, kelas_kamar) AS tarif_total FROM paket WHERE kelas_kamar = $1 AND cara_persalinan = $2", [p.kelas, p.cara, faskesRow.id])).rows[0];
       const tarif = Number(pk.tarif_total);
-      const dp = Math.round(tarif * 0.2);
+      const hphtTmp = iso(-p.hphtAgo);
+      const usia = Math.round((Date.parse(iso(0) + "T00:00:00Z") - Date.parse(hphtTmp + "T00:00:00Z")) / 86_400_000);
+      const dp = usia >= 196 ? Math.round(tarif * 0.5) : Math.round(tarif * 0.2);
       const n = p.cicilan ?? 6;
       const faskesId = (await db.query("SELECT id FROM faskes WHERE kode = $1", [p.faskes])).rows[0].id;
       const hpht = iso(-p.hphtAgo);

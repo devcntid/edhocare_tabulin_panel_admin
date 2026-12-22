@@ -30,18 +30,34 @@ describe("hitungPaket", () => {
     expect(r.tanggal_milestone).toBe("2026-07-16"); // +196 days
     expect(r.perkiraan_hpl).toBe("2026-10-08"); // +280 days
   });
+  it("keeps DP at 20% the day before week 28", () => {
+    expect(hitungPaket(22_000_000, "2026-01-01", 20, 50, 28, 40, "2026-07-15").dp).toBe(4_400_000);
+  });
+  it("sets DP to 50% from week 28 (PO check: HPHT 30 weeks ago, Rp22 jt → Rp11 jt)", () => {
+    expect(hitungPaket(22_000_000, "2026-01-01", 20, 50, 28, 40, "2026-07-16").dp).toBe(11_000_000);
+    expect(hitungPaket(22_000_000, "2026-05-25", 20, 50, 28, 40, "2026-12-21").dp).toBe(11_000_000); // 30 weeks
+  });
 });
 
 describe("nominalTagihan", () => {
-  it("minimum plan always bills the minimum", () => {
-    expect(nominalTagihan(dewi, "minimum", "2026-12", 9_400_000, [])).toBe(2_000_000);
+  it("uses the PO formula for the minimum plan too (no room-class floor)", () => {
+    // (23.5M - 9.4M) / 4 periods = 3,525,000, not the class minimum 2,000,000
+    expect(nominalTagihan(dewi, "minimum", "2026-12", 9_400_000, [])).toBe(3_525_000);
   });
   it("suggested plan spreads the gap to 50% over the remaining months (Dewi example)", () => {
-    // (23.5M - 9.4M) / 4 periods (Dec, Jan, Feb, Mar) = 3,525,000
     expect(nominalTagihan(dewi, "disarankan", "2026-12", 9_400_000, [])).toBe(3_525_000);
   });
-  it("falls back to the minimum when the target is already covered", () => {
-    expect(nominalTagihan(dewi, "disarankan", "2026-12", 24_000_000, [])).toBe(2_000_000);
+  it("PO check: package Rp10 jt, DP Rp2 jt, 4 periods → Rp750 rb", () => {
+    const p: PaketInfo = { tarif_total: 10_000_000, target_50: 5_000_000, setoran_min_bulanan: 1_000_000, tanggal_milestone: "2027-03-15", perkiraan_hpl: "2027-06-07" };
+    expect(nominalTagihan(p, "minimum", "2026-12", 2_000_000, [])).toBe(750_000);
+  });
+  it("returns 0 when the 50% target is already covered", () => {
+    expect(nominalTagihan(dewi, "disarankan", "2026-12", 24_000_000, [])).toBe(0);
+    expect(nominalTagihan(dewi, "minimum", "2026-12", 23_500_000, [])).toBe(0);
+  });
+  it("last installment equals the remainder, without rounding past it", () => {
+    const p: PaketInfo = { tarif_total: 10_000_000, target_50: 5_000_000, setoran_min_bulanan: 1_000_000, tanggal_milestone: "2026-12-15", perkiraan_hpl: "2027-03-01" };
+    expect(nominalTagihan(p, "minimum", "2026-12", 4_250_500, [])).toBe(749_500);
   });
 });
 
@@ -66,15 +82,20 @@ describe("simulasi", () => {
   const vipA = { tarif_total: 49_000_000, dp: 9_800_000, target_50: 24_500_000, setoran_min_bulanan: 2_000_000, tanggal_milestone: "2027-03-16", perkiraan_hpl: "2027-06-08" };
   it("reproduces the contract example", () => {
     expect(simulasi(vipA, "2026-09-01", "2026-11-10")).toEqual({
-      usia_kehamilan_minggu: 10, usia_kehamilan_hari: 0, jumlah_tagihan_sampai_milestone: 4, perkiraan_saldo_milestone: 17_800_000,
-      kekurangan_target_50: 6_700_000, target_tercukupi: false, saran_setoran_bulanan: 3_675_000, saran_setoran_setelah_milestone: 12_250_000,
-      jumlah_tagihan_setelah_milestone: 2, periode_akhir_milestone: "2027-03", periode_akhir_hpl: "2027-05", jenis_rencana_default: "disarankan",
+      usia_kehamilan_minggu: 10, usia_kehamilan_hari: 0, jumlah_tagihan_sampai_milestone: 4, perkiraan_saldo_milestone: 24_500_000,
+      kekurangan_target_50: 0, target_tercukupi: true, saran_setoran_bulanan: 3_675_000, saran_setoran_setelah_milestone: 12_250_000,
+      jumlah_tagihan_setelah_milestone: 2, periode_akhir_milestone: "2027-03", periode_akhir_hpl: "2027-05", jenis_rencana_default: "minimum",
     });
   });
-  it("has no suggestion when the milestone comes before the first monthly bill", () => {
+  it("suggests one catch-up deposit when the milestone comes before the first monthly bill", () => {
     const r = simulasi({ ...vipA, tanggal_milestone: "2026-11-20", perkiraan_hpl: "2027-02-01" }, "2026-06-01", "2026-11-10");
     expect(r.jumlah_tagihan_sampai_milestone).toBe(0);
-    expect(r.saran_setoran_bulanan).toBeNull();
+    expect(r.saran_setoran_bulanan).toBe(14_700_000);
     expect(r.jenis_rencana_default).toBe("minimum");
+  });
+  it("has no monthly suggestion when DP is already 50%", () => {
+    const r = simulasi({ ...vipA, dp: 24_500_000, tanggal_milestone: "2026-11-01" }, "2026-04-01", "2026-11-10");
+    expect(r.saran_setoran_bulanan).toBeNull();
+    expect(r.target_tercukupi).toBe(true);
   });
 });
